@@ -1,5 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Private staff tool: tell every search engine not to list any page,
+  // preview, print page or API response (Dec 2026).
+  async headers() {
+    return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] }];
+  },
   experimental: {
     // Tell Next.js to bundle the handoff files with the preview/print functions.
     // Without this, template.html and render.js are invisible to Netlify at runtime.

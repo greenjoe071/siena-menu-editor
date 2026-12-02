@@ -1,0 +1,11 @@
+# Siena Menu Editor is a private staff tool — keep it out of search results.
+# Google and Bing may read the pages only to see the "noindex" instruction
+# (a blocked page can't show them it); every other crawler stays out.
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: *
+Disallow: /
