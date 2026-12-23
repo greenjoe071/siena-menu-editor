@@ -6,7 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { publishErrorMessage } from '@/lib/publish-error';
-import { confirmPrintWarnings } from '@/lib/print-warnings';
+import ProblemPopup, { useReveal } from '@/components/ProblemPopup';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
+import { printProblems } from '@/lib/print-warnings';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -68,6 +72,17 @@ const COURSES: { key: CourseKey; numeral: string; title: string }[] = [
   { key: 'dolci',     numeral: 'III', title: 'Dolci' },
 ];
 
+// Words the AI check reads.
+function checkFields(m: ArwMenuData): CheckField[] {
+  return [
+    field(m, ['subtitle'], 'Menu subtitle', 'subtitle', 'the subtitle'),
+    ...(m.cocktail.name.trim() ? dish(m, ['cocktail'], { id: 'cocktail', at: 'cocktail', label: 'Drink', max: L.cocktailDesc, asks: 'nuts' }) : []),
+    ...COURSES.flatMap((c) => m.courses[c.key].items.flatMap((it, i) => dish(m, ['courses', c.key, 'items', i], {
+      id: `dish-${it.id}`, at: `dish-${it.id}`, label: `${c.title} dish`, max: L.desc,
+    }))),
+  ];
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 function filterDigits(v: string): string {
@@ -118,7 +133,7 @@ function ItemSlotCard({
   }
 
   return (
-    <div className="dish-row">
+    <div className="dish-row" data-problem={`dish-${item.id}`}>
       <div className="dish-row-header">
         <span className="dish-name-preview">
           Slot {index + 1}{isEmpty ? ' — empty' : ''}
@@ -165,6 +180,7 @@ function ItemSlotCard({
             placeholder="Ingredients"
           />
         </div>
+        <CheckNotes at={`dish-${item.id}`} />
       </div>
     </div>
   );
@@ -181,11 +197,12 @@ function CourseSection({
   onItemChange: (courseKey: CourseKey, itemId: string, updated: ArwItem) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const revealRef = useReveal(() => setOpen(true));
   const filledCount = course.items.filter(it => it.name.trim()).length;
   const hasViolation = course.items.some(it => violations.has(`${it.id}-name`) || violations.has(`${it.id}-desc`));
 
   return (
-    <div className="section-block">
+    <div className="section-block" ref={revealRef} data-reveal>
       <div className="section-block-header" onClick={() => setOpen(o => !o)}>
         <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
         <span className="section-title-label">{numeral} — {title}</span>
@@ -251,6 +268,11 @@ export default function ArwEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const check = useMenuCheck({
+    menuName: 'Austin Restaurant Weeks menu', menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? printProblems('arw', menu, saveStatus === 'error') : [],
+    go: (kind) => (kind === 'print' ? doPrint() : handlePublish()),
+  });
   const [reports, setReports]       = useState<Record<ArwStyle, ValidateReport | null>>({ classic: null, 'left-aligned': null });
   const [cacheBust]                 = useState(() => Date.now());
   // Whether the cocktail block is shown. Kept as its own state instead of
@@ -404,7 +426,7 @@ export default function ArwEditorPage() {
   // ── Publish / discard / clear ─────────────────────────────────────────
   const [publishing, setPublishing] = useState(false);
 
-  async function handlePublish() {
+  function askPublish() {
     if (!menu) return;
     const missing: string[] = [];
     for (const c of COURSES) menu.courses[c.key].items.forEach((it, n) => {
@@ -415,6 +437,16 @@ export default function ArwEditorPage() {
       setSaveMsg('Before making this the active menu, give every dish a name: ' + missing.join(', '));
       return;
     }
+    check.askOrGo('publish');
+  }
+
+  function doPrint() {
+    localStorage.setItem('siena-arw-print-data', JSON.stringify(menu));
+    window.open(`/arw-print?style=${style}&src=${src}&warned=1`, '_blank');
+  }
+
+  async function handlePublish() {
+    if (!menu) return;
     setPublishing(true);
     setSaveMsg('Publishing…');
     try {
@@ -427,6 +459,7 @@ export default function ArwEditorPage() {
 
   function handleClearAll() {
     if (!confirm('Clear every dish name, description, and upcharge?\n\nThe subtitle and featured cocktail stay as-is. Your draft saves as you type, even before every dish is filled in.')) return;
+    check.reset();
     setMenu(m => {
       if (!m) return m;
       const courses = { ...m.courses };
@@ -461,8 +494,10 @@ export default function ArwEditorPage() {
     (saveStatus === 'error' || fitMsg) ? 'save-status error'  : 'save-status';
 
   return (
+    <MenuCheckProvider check={check}>
     <div className="app">
       {recoveryBanner}
+      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
 
       {/* ── Editor pane ──────────────────────────────────────────── */}
       <div className="editor-pane">
@@ -494,7 +529,7 @@ export default function ArwEditorPage() {
           </div>
 
           {/* Subtitle */}
-          <div className="page-group">
+          <div className="page-group" data-problem="subtitle">
             <div className="page-group-label">Subtitle</div>
             <div className="dish-row">
               <div className="dish-fields">
@@ -509,12 +544,13 @@ export default function ArwEditorPage() {
                     placeholder="Three-Course Prix Fixe Dinner"
                   />
                 </div>
+                <CheckNotes at="subtitle" />
               </div>
             </div>
           </div>
 
           {/* Featured cocktail */}
-          <div className="page-group">
+          <div className="page-group" data-problem="cocktail">
             <div className="page-group-label">Featured Cocktail (optional)</div>
             <div className="dish-row">
               <div className="dish-fields">
@@ -577,6 +613,7 @@ export default function ArwEditorPage() {
                         placeholder="Ingredients"
                       />
                     </div>
+                    <CheckNotes at="cocktail" />
                   </>
                 )}
               </div>
@@ -600,9 +637,10 @@ export default function ArwEditorPage() {
         {!isFix && (
           <div className="editor-footer editor-footer--publish">
             <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-            <button className="btn-publish" onClick={handlePublish} disabled={publishing}>{publishing ? 'Publishing…' : 'Make This the Active Menu'}</button>
+            <button className="btn-publish" onClick={askPublish} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
           </div>
         )}
+        <CheckBar />
         <div className="editor-footer">
           {!isFix && <button className="btn-new-week" onClick={handleClearAll}>Clear All</button>}
           <span className={saveStatusClass} style={{ flex: 1, marginLeft: isFix ? 0 : '8px' }}>
@@ -619,15 +657,11 @@ export default function ArwEditorPage() {
           />
           <button
             className="btn-print"
-            disabled={activeOverflow}
+            disabled={activeOverflow || check.busy}
             title={activeOverflow ? `${STYLE_LABEL[style]} overflows — shorten text before printing` : undefined}
-            onClick={() => {
-              if (menu && !confirmPrintWarnings('arw', menu, saveStatus === 'error')) return;
-              if (menu) localStorage.setItem('siena-arw-print-data', JSON.stringify(menu));
-              window.open(`/arw-print?style=${style}&src=${src}&warned=1`, '_blank');
-            }}
+            onClick={() => check.askOrGo('print')}
           >
-            Print Menu
+            {check.busy ? 'Checking…' : 'Print Menu'}
           </button>
         </div>
       </div>
@@ -661,5 +695,6 @@ export default function ArwEditorPage() {
       </div>
 
     </div>
+    </MenuCheckProvider>
   );
 }

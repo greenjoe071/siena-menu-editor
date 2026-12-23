@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getMenuDraftPublish, readAlternates } from '@/lib/privatedining-menu-store';
 import { PRIVATEDINING_MENU_IDS, type PrivateDiningMenuId } from '@/lib/privatedining-schema';
+import AllergenNote from '@/components/AllergenNote';
 import PrivateDiningAlternatesPanel from '@/components/PrivateDiningAlternatesPanel';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,7 @@ export default async function PrivateDiningMenuLandingPage({ params }: { params:
           {current.internalPriceRef} per person (staff reference only — never printed) ·{' '}
           Active as of {formatDate(meta.publishedAt)}
         </p>
+        <AllergenNote />
       </div>
 
       <div className="pd-landing-section">

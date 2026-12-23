@@ -27,7 +27,10 @@ export function addToDescription(desc: string, words: string, first = false): st
   const have = desc.trim().replace(/[\s,]+$/, '');
   if (!add) return desc;
   if (!have) return add;
-  return first ? `${add}, ${have}` : `${have}, ${add}`;
+  if (first) return `${add}, ${have}`;
+  // "Basil, garlic." keeps its period at the end.
+  const end = /[^.]\.$/.test(have) ? '.' : '';
+  return `${end ? have.slice(0, -1) : have}, ${add}${end}`;
 }
 
 export const dishKey = (title: string, desc: string) =>

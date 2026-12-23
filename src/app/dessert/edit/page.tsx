@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import { confirmPrintWarnings } from '@/lib/print-warnings';
+import ProblemPopup from '@/components/ProblemPopup';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
+import { printProblems } from '@/lib/print-warnings';
 import {
   DragDropContext,
   Droppable,
@@ -63,6 +67,20 @@ const CARD_LABELS: Record<string, string> = {
   dolci: 'Dolci', dopacena: 'Siena Dopa Cena',
 };
 
+// Words the AI check reads.
+function checkFields(m: DessertMenuData): CheckField[] {
+  return [
+    ...m.dolci.flatMap((it, i) => dish(m, ['dolci', i], { id: `item-${it.id}`, at: `item-${it.id}`, label: 'Dessert', max: 200 })),
+    ...DOPA_SUBS.flatMap((s) => m.dopaCena[s.key].flatMap((it, i) => {
+      const at = `item-${it.id}`, say = `“${it.name.trim()}”`;
+      return [
+        field(m, ['dopaCena', s.key, i, 'name'], `${s.title}, bottle name`, at, say, `${at}.name`),
+        field(m, ['dopaCena', s.key, i, 'sub'], `${s.title}, bottle note`, at, `the ${say} note`, `${at}.sub`),
+      ];
+    })),
+  ];
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 function useDebounce<T>(value: T, ms: number): T {
@@ -117,6 +135,7 @@ function DolciItemRow({
           ref={prov.innerRef}
           {...prov.draggableProps}
           className="dish-row"
+          data-problem={`item-${item.id}`}
           style={{
             ...prov.draggableProps.style,
             opacity: snap.isDragging ? 0.85 : 1,
@@ -145,6 +164,7 @@ function DolciItemRow({
               <label>Description</label>
               <textarea rows={2} value={item.desc} onChange={e => set('desc', e.target.value)} placeholder="Description" />
             </div>
+            <CheckNotes at={`item-${item.id}`} />
           </div>
         </div>
       )}
@@ -202,6 +222,7 @@ function DopaCenaItemRow({
           ref={prov.innerRef}
           {...prov.draggableProps}
           className="dish-row"
+          data-problem={`item-${item.id}`}
           style={{
             ...prov.draggableProps.style,
             opacity: snap.isDragging ? 0.85 : 1,
@@ -239,6 +260,7 @@ function DopaCenaItemRow({
                 <button className="btn-add-inline" onClick={() => setShowSub(true)}>+ note</button>
               )}
             </div>
+            <CheckNotes at={`item-${item.id}`} />
           </div>
         </div>
       )}
@@ -325,6 +347,11 @@ export default function DessertEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const check = useMenuCheck({
+    menuName: 'Dessert menu', menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? printProblems('dessert', menu, saveStatus === 'error') : [],
+    go: () => handlePrint(),
+  });
   const [report, setReport] = useState<ValidateReport | null>(null);
   const [previewUrl, setPreviewUrl] = useState('/dessert-preview?src=current');
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -391,7 +418,6 @@ export default function DessertEditorPage() {
 
   function handlePrint() {
     if (!menu) return;
-    if (menu && !confirmPrintWarnings('dessert', menu, saveStatus === 'error')) return;
     localStorage.setItem('siena-dessert-print-data', JSON.stringify(menu));
     window.open('/dessert-print?src=current&warned=1', '_blank');
   }
@@ -439,9 +465,11 @@ export default function DessertEditorPage() {
   const anyOverflow = report ? !report.fits : false;
 
   return (
+    <MenuCheckProvider check={check}>
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
+      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
         {/* ── Editor pane ─────────────────────────────────────────── */}
         <div className="editor-pane">
           <div className="editor-header">
@@ -483,6 +511,7 @@ export default function DessertEditorPage() {
           </div>{/* end editor-scroll */}
 
           {/* Save status + print control */}
+          <CheckBar />
           <div className="editor-footer">
             <span className={saveStatusClass} style={{ flex: 1 }}>
               {saveStatus === 'error' ? `⚠ ${saveMsg}` : fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves as you type')}
@@ -492,7 +521,7 @@ export default function DessertEditorPage() {
               getEditorMenu={() => menuRef.current}
               beforeReload={() => confirmSaved(JSON.stringify(menuRef.current))}
             />
-            <button className="btn-print" disabled={anyOverflow} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={handlePrint}>Print</button>
+            <button className="btn-print" disabled={anyOverflow || check.busy} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={() => check.askOrGo('print')}>{check.busy ? 'Checking…' : 'Print'}</button>
           </div>
         </div>
 
@@ -512,5 +541,6 @@ export default function DessertEditorPage() {
         </div>
       </div>
     </DragDropContext>
+    </MenuCheckProvider>
   );
 }

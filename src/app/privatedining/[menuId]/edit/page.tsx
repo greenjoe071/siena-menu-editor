@@ -6,7 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { publishErrorMessage } from '@/lib/publish-error';
-import { confirmPrintWarnings } from '@/lib/print-warnings';
+import ProblemPopup from '@/components/ProblemPopup';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
+import { printProblems } from '@/lib/print-warnings';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -33,15 +37,33 @@ function mergeCourses(base: Course[], extraItems: ExtraItem[]): Course[] {
   }));
 }
 
+// Words the AI check reads: the whole default menu, or just an alternate's
+// extra dishes. These dishes have no id of their own, only a position.
+function checkFields(m: DefaultMenu | Alternate): CheckField[] {
+  if ('extraItems' in m) return m.extraItems.flatMap((_, i) => dish(m, ['extraItems', i], { id: `extra-${i}`, at: `extra-${i}`, label: 'Dish', max: 220 }));
+  return m.courses.flatMap((c, ci) => [
+    field(m, ['courses', ci, 'label'], 'Course heading', `course-${ci}`, `the “${c.label.trim()}” heading`),
+    ...c.dishes.flatMap((_, di) => dish(m, ['courses', ci, 'dishes', di], {
+      id: `dish-${ci}-${di}`, at: `dish-${ci}-${di}`, label: `${c.label} dish`, max: 220,
+    })),
+  ]);
+}
+/** Dish n of a list was removed: its notes go, the ones after it move up. */
+const afterRemoving = (list: string, n: number) => (id: string) => {
+  if (!id.startsWith(list)) return id;
+  const i = Number(id.slice(list.length));
+  return i === n ? null : i > n ? `${list}${i - 1}` : id;
+};
+
 // ── Small editable dish row (default-mode: full edit; alternate-mode: extra items only) ──
 
 function DishEditor({
-  dish, onChange, onRemove, namePlaceholder,
+  dish, at, onChange, onRemove, namePlaceholder,
 }: {
-  dish: Dish; onChange: (d: Dish) => void; onRemove: () => void; namePlaceholder: string;
+  dish: Dish; at: string; onChange: (d: Dish) => void; onRemove: () => void; namePlaceholder: string;
 }) {
   return (
-    <div className="dish-row">
+    <div className="dish-row" data-problem={at}>
       <div className="dish-row-header">
         <span className="dish-name-preview">{dish.name || '(new dish)'}</span>
         <button className="btn-remove-dish" title="Remove" onClick={onRemove}>×</button>
@@ -55,6 +77,7 @@ function DishEditor({
           <label>Description (optional)</label>
           <textarea rows={2} value={dish.desc ?? ''} onChange={(e) => onChange({ ...dish, desc: e.target.value })} placeholder="e.g. Assorted young greens with truffle vinaigrette" />
         </div>
+        <CheckNotes at={at} />
       </div>
     </div>
   );
@@ -93,6 +116,15 @@ export default function PrivateDiningEditorPage() {
   });
   const menuRef = useRef(defaultMenu);
   menuRef.current = defaultMenu;
+  const editing = mode === 'default' ? defaultMenu : alternate;
+  const checkRef = useRef(editing);
+  checkRef.current = editing;
+  const check = useMenuCheck<DefaultMenu | Alternate>({
+    menuName: 'Private dining menu', menu: editing, menuRef: checkRef, fields: checkFields,
+    setMenu: (m) => ('extraItems' in m ? setAlternate(m) : setDefaultMenu(m)),
+    problems: defaultMenu ? printProblems('privatedining', defaultMenu, saveStatus === 'error') : [],
+    go: (kind) => (kind === 'print' ? handlePrint() : handlePublish()),
+  });
   const [report, setReport] = useState<ValidateReport | null>(null);
   const [publishing, setPublishing] = useState(false);
 
@@ -206,6 +238,7 @@ export default function PrivateDiningEditorPage() {
   }
   function removeDish(courseIdx: number, dishIdx: number) {
     if (!defaultMenu) return;
+    check.moveNotes(afterRemoving(`dish-${courseIdx}-`, dishIdx));
     const course = defaultMenu.courses[courseIdx];
     updateCourse(courseIdx, { ...course, dishes: course.dishes.filter((_, i) => i !== dishIdx) });
   }
@@ -231,6 +264,7 @@ export default function PrivateDiningEditorPage() {
     });
   }
   function removeExtraItem(itemIdx: number) {
+    check.moveNotes(afterRemoving('extra-', itemIdx));
     setAlternate((a) => (a ? { ...a, extraItems: a.extraItems.filter((_, i) => i !== itemIdx) } : a));
   }
   function renameAlternate(name: string) {
@@ -265,7 +299,6 @@ export default function PrivateDiningEditorPage() {
   }
 
   function handlePrint() {
-    if (defaultMenu && !confirmPrintWarnings('privatedining', defaultMenu, saveStatus === 'error')) return;
     localStorage.setItem('siena-privatedining-print-data', JSON.stringify(renderPayload));
     const q = mode === 'alternate' ? `&alt=${altId}` : '&src=draft';
     window.open(`/privatedining-print?menu=${menuId}${q}&warned=1`, '_blank');
@@ -282,8 +315,10 @@ export default function PrivateDiningEditorPage() {
   const capReached = mode === 'alternate' && (alternate?.extraItems.length ?? 0) >= MAX_EXTRA_ITEMS;
 
   return (
+    <MenuCheckProvider check={check}>
     <div className="app">
       {recoveryBanner}
+      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
       <div className="editor-pane">
         <div className="editor-header">
           <Link href={`/privatedining/${menuId}`} className="btn-back">← Back</Link>
@@ -339,7 +374,7 @@ export default function PrivateDiningEditorPage() {
           )}
 
           {mode === 'default' && defaultMenu?.courses.map((course, ci) => (
-            <div className="section-block" key={ci}>
+            <div className="section-block" key={ci} data-problem={`course-${ci}`}>
               <div className="section-block-header" style={{ cursor: 'default' }}>
                 <input
                   className="pd-course-label-input"
@@ -348,10 +383,12 @@ export default function PrivateDiningEditorPage() {
                 />
               </div>
               <div className="section-body">
+                <CheckNotes at={`course-${ci}`} />
                 <div className="dish-list">
                   {course.dishes.map((dish, di) => (
                     <DishEditor
                       key={di}
+                      at={`dish-${ci}-${di}`}
                       dish={dish}
                       namePlaceholder="Dish name"
                       onChange={(d) => updateDish(ci, di, d)}
@@ -378,6 +415,7 @@ export default function PrivateDiningEditorPage() {
                   {extras.map(({ item, idx }) => (
                     <DishEditor
                       key={idx}
+                      at={`extra-${idx}`}
                       dish={item}
                       namePlaceholder="Extra dish name"
                       onChange={(d) => updateExtraItem(idx, { ...d, courseIndex: ci })}
@@ -402,12 +440,13 @@ export default function PrivateDiningEditorPage() {
             <span className="publish-hint">
               {anyOverflow ? '⚠ Too long to fit — fix before publishing.' : 'Active menu is unchanged until you publish.'}
             </span>
-            <button className="btn-publish" onClick={handlePublish} disabled={publishing || anyOverflow}>
-              {publishing ? 'Publishing…' : 'Make This the Active Menu'}
+            <button className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || anyOverflow || check.busy}>
+              {publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}
             </button>
           </div>
         )}
 
+        <CheckBar />
         <div className="editor-footer">
           <span className={`save-status ${saveStatus}`} style={{ flex: 1 }}>
             {saveStatus === 'error' ? `⚠ ${saveMsg}` : (saveMsg || 'Auto-saves as you type')}
@@ -419,7 +458,7 @@ export default function PrivateDiningEditorPage() {
               beforeReload={() => confirmSaved(JSON.stringify(menuRef.current))}
             />
           )}
-          <button className="btn-print" disabled={anyOverflow} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={handlePrint}>Print</button>
+          <button className="btn-print" disabled={anyOverflow || check.busy} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={() => check.askOrGo('print')}>{check.busy ? 'Checking…' : 'Print'}</button>
         </div>
       </div>
 
@@ -435,5 +474,6 @@ export default function PrivateDiningEditorPage() {
         />
       </div>
     </div>
+    </MenuCheckProvider>
   );
 }

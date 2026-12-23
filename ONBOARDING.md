@@ -134,3 +134,8 @@ When you're ready, bring it up — say something like: *"I want to convert the D
 - ✅ All 5 menus live and working
 - ⏳ Weekend Specials: dessert section in progress — Claude Design prompt sent, waiting for ZIP
 - ⏳ One "Coming Soon" slot on the home screen, open for a future menu
+
+## Every menu has these two things (new menus too, unless Joe says otherwise)
+
+1. **The allergen line on its starting page.** `MenuLanding` shows it by itself; a starting page that doesn't use `MenuLanding` adds `<AllergenNote />`.
+2. **Check This Menu in its editor.** List the menu's words in `checkFields()` (see `src/lib/menu-fields.ts`), then use `useMenuCheck`, `MenuCheckProvider`, `CheckNotes` under each dish, and `CheckBar` above the footer. Print and Make Active go through `check.askOrGo()`. Any other editor is an example to copy. It asks about nuts only, never blocks, and never goes on starting pages.

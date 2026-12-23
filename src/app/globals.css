@@ -1835,7 +1835,8 @@ a.dd-chooser-card:hover {
 .dinner-landing .dl-nav-item--card.active .dl-nav-label { color: #f5ead7; }
 .dinner-landing .dl-nav-item--card.active .dl-nav-hint { color: #cdb89a; }
 
-.dinner-landing .dl-allergen-note {
+.dl-pane .dl-allergen-note, .pd-home .dl-allergen-note { margin: 18px 0 0; }
+.dl-allergen-note {
   margin: 8px 4px 0; padding-left: 12px; border-left: 3px solid #b8821e;
   font-size: 14px; line-height: 1.5; color: #4a3b2c;
 }

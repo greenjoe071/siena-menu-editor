@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import { confirmPrintWarnings } from '@/lib/print-warnings';
+import ProblemPopup, { useReveal } from '@/components/ProblemPopup';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
+import { printProblems } from '@/lib/print-warnings';
 import {
   DragDropContext,
   Droppable,
@@ -99,6 +103,22 @@ const CARD_LABELS: Record<string, string> = {
   cocktails: 'Signature Cocktails', spritz: 'Spritz Menu', spirits: 'Spirits & Beer', liquori: 'Liquori',
 };
 
+// Words the AI check reads. Bottles are names only, so just their spelling.
+function checkFields(m: DrinksDessertMenuData): CheckField[] {
+  const bottles = (group: 'spirits' | 'liquori', key: string, label: string, items: Item[]) => items.map((it, i) =>
+    field(m, [group, key, i, 'name'], `${label}, bottle name`, `item-${it.id}`, `“${it.name.trim()}”`, `item-${it.id}.name`));
+  return [
+    ...m.cocktails.flatMap((it, i) => [
+      ...dish(m, ['cocktails', i], { id: `item-${it.id}`, at: `item-${it.id}`, label: 'Drink', max: 200, asks: 'nuts' }),
+      field(m, ['cocktails', i, 'note'], 'Drink note', `item-${it.id}`, `the “${it.name.trim()}” note`, `item-${it.id}.note`),
+    ]),
+    field(m, ['spritz', 'tagline'], 'Spritz tagline', 'spritz-top', 'the spritz tagline'),
+    ...m.spritz.items.flatMap((it, i) => dish(m, ['spritz', 'items', i], { id: `item-${it.id}`, at: `item-${it.id}`, label: 'Drink', max: 200, asks: 'nuts' })),
+    ...SPIRIT_SUBS.flatMap((s) => bottles('spirits', s.key, s.title, m.spirits[s.key])),
+    ...LIQUORI_SUBS.flatMap((s) => bottles('liquori', s.key, s.title, m.liquori[s.key])),
+  ];
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 function useDebounce<T>(value: T, ms: number): T {
@@ -167,6 +187,7 @@ function ItemRow({
           ref={prov.innerRef}
           {...prov.draggableProps}
           className="dish-row"
+          data-problem={`item-${item.id}`}
           style={{
             ...prov.draggableProps.style,
             opacity: snap.isDragging ? 0.85 : 1,
@@ -229,6 +250,7 @@ function ItemRow({
                 )}
               </div>
             )}
+            <CheckNotes at={`item-${item.id}`} />
           </div>
         </div>
       )}
@@ -301,6 +323,7 @@ function SpritzItemRow({
           ref={prov.innerRef}
           {...prov.draggableProps}
           className="dish-row"
+          data-problem={`item-${item.id}`}
           style={{
             ...prov.draggableProps.style,
             opacity: snap.isDragging ? 0.85 : 1,
@@ -328,6 +351,7 @@ function SpritzItemRow({
                 {SPRITZ_CATEGORIES.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
             </div>
+            <CheckNotes at={`item-${item.id}`} />
           </div>
         </div>
       )}
@@ -372,6 +396,7 @@ function CardPanel({
   title: string; pageId: string; report: ValidateReport | null; defaultOpen?: boolean; variant: string; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
+  const revealRef = useReveal(() => setOpen(true));
   const pr = report?.pages.find(p => p.id === pageId);
   let status: React.ReactNode = null;
   if (pr) {
@@ -381,7 +406,7 @@ function CardPanel({
     else status = <span className="dd-chip dd-chip--ok">✓ fits{lineInfo}</span>;
   }
   return (
-    <div className={`section-block section-block--${variant}`}>
+    <div className={`section-block section-block--${variant}`} ref={revealRef} data-reveal>
       <div className={`section-block-header section-block-header--${variant}`} onClick={() => setOpen(o => !o)}>
         <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
         <span className="section-title-label">{title}</span>
@@ -416,6 +441,11 @@ export default function DrinksDessertEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const check = useMenuCheck({
+    menuName: 'Drinks menu', menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? printProblems('drinksdessert', menu, saveStatus === 'error') : [],
+    go: () => handlePrint(),
+  });
   const [report, setReport] = useState<ValidateReport | null>(null);
   const [previewUrl, setPreviewUrl] = useState('/drinksdessert-preview?src=current');
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -491,7 +521,6 @@ export default function DrinksDessertEditorPage() {
 
   function handlePrint() {
     if (!menu) return;
-    if (menu && !confirmPrintWarnings('drinksdessert', menu, saveStatus === 'error')) return;
     localStorage.setItem('siena-drinksdessert-print-data', JSON.stringify(menu));
     const q = printSelectRef.current?.value ?? '';
     window.open(`/drinksdessert-print?src=current${q}&warned=1`, '_blank');
@@ -549,9 +578,11 @@ export default function DrinksDessertEditorPage() {
   const taglineWrapped = report?.pages.find(p => p.id === 'spritz')?.worstList === 'spritz-tagline';
 
   return (
+    <MenuCheckProvider check={check}>
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
+      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
         {/* ── Editor pane ─────────────────────────────────────────── */}
         <div className="editor-pane">
           <div className="editor-header">
@@ -597,7 +628,7 @@ export default function DrinksDessertEditorPage() {
                   <PriceInput value={menu.spritz.price} onChange={setSpritzPrice} />
                 </div>
 
-                <div className="field-group" style={{ marginBottom: '14px' }}>
+                <div className="field-group" data-problem="spritz-top" style={{ marginBottom: '14px' }}>
                   <div className="field-label-row">
                     <label>Tagline (must fit on one line)</label>
                     <CharCount value={menu.spritz.tagline} max={90} />
@@ -611,6 +642,7 @@ export default function DrinksDessertEditorPage() {
                   {taglineWrapped && (
                     <div className="dd-field-error">⚠ This is too long — it&rsquo;s wrapping to a second line. Shorten it.</div>
                   )}
+                  <CheckNotes at="spritz-top" />
                 </div>
 
                 <div className="field-group" style={{ marginBottom: '14px' }}>
@@ -676,6 +708,7 @@ export default function DrinksDessertEditorPage() {
           </div>{/* end editor-scroll */}
 
           {/* Save status + print control */}
+          <CheckBar />
           <div className="editor-footer">
             <span className={saveStatusClass} style={{ flex: 1 }}>
               {saveStatus === 'error' ? `⚠ ${saveMsg}` : fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves as you type')}
@@ -701,7 +734,7 @@ export default function DrinksDessertEditorPage() {
               getEditorMenu={() => menuRef.current}
               beforeReload={() => confirmSaved(JSON.stringify(menuRef.current))}
             />
-            <button className="btn-print" disabled={anyOverflow} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={handlePrint}>Print</button>
+            <button className="btn-print" disabled={anyOverflow || check.busy} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={() => check.askOrGo('print')}>{check.busy ? 'Checking…' : 'Print'}</button>
           </div>
         </div>
 
@@ -721,5 +754,6 @@ export default function DrinksDessertEditorPage() {
         </div>
       </div>
     </DragDropContext>
+    </MenuCheckProvider>
   );
 }

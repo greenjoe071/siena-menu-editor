@@ -6,8 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
-import ProblemPopup, { type Problem, type PopupRequest } from '@/components/ProblemPopup';
+import ProblemPopup, { type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, tooLongCheck } from '@/lib/menu-checks';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { TUESWED_CHAR_LIMITS as L, TUESWED_DEFAULT_WEEKLY } from '@/lib/tueswed-schema';
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd';
@@ -196,6 +199,31 @@ function tueswedChecks(m: TuewedMenuData): Problem[] {
   return out;
 }
 
+// Words the AI check reads.
+function checkFields(m: TuewedMenuData): CheckField[] {
+  return [
+    ...(m.special ? [
+      field(m, ['special', 'label'], 'Label on the Tuesdays Only box', 'special', 'the Tuesdays Only label'),
+      ...dish(m, ['special'], { id: 'special-dish', at: 'special', label: 'Tuesdays Only dish', name: 'title', max: L.specialDesc }),
+    ] : []),
+    ...m.courses.flatMap((c, i) => dish(m, ['courses', i], {
+      id: c.id, at: c.id, label: `Course ${ROMAN[i]} dish`, say: `Course ${ROMAN[i]}`, name: 'title', max: L.courseDesc,
+    })),
+    ...(m.addon ? [
+      field(m, ['addon', 'title'], 'Add-on name', 'addon', 'the add-on'),
+      field(m, ['addon', 'desc'], 'Add-on note', 'addon', 'the add-on note'),
+    ] : []),
+    ...(m.weekly && m.weekly_enabled !== false ? m.weekly.flatMap((w, i) => {
+      const say = `the weekly special ${i + 1}`, at = `weekly-${w.id}`;
+      return [
+        field(m, ['weekly', i, 'day'], 'Weekly special, day', at, say, `${at}.day`),
+        field(m, ['weekly', i, 'headline'], 'Weekly special, headline', at, say, `${at}.headline`),
+        field(m, ['weekly', i, 'detail'], 'Weekly special, details', at, say, `${at}.detail`),
+      ];
+    }) : []),
+  ];
+}
+
 // ── CourseCard ─────────────────────────────────────────────────────────────
 
 const ROMAN = ['I', 'II', 'III'] as const;
@@ -247,6 +275,7 @@ function CourseCard({ course, index, canMarkRaw, onChange, onMove }: {
           raw={course.raw} onRaw={canMarkRaw ? raw => onChange(index, { ...course, raw }) : undefined}
           index={index} count={3} onMove={by => onMove(index, by)}
         />
+        <CheckNotes at={course.id} />
       </div>
     </div>
   );
@@ -267,6 +296,7 @@ function WeeklyRowItem({ row, index, onChange, onMove }: {
           ref={provided.innerRef}
           {...provided.draggableProps}
           className="dish-row"
+          data-problem={`weekly-${row.id}`}
           style={{
             ...provided.draggableProps.style,
             opacity: snapshot.isDragging ? 0.85 : 1,
@@ -304,6 +334,7 @@ function WeeklyRowItem({ row, index, onChange, onMove }: {
               <textarea rows={2} value={row.detail} onChange={e => onChange(index, 'detail', e.target.value)} />
             </div>
             <DishActs index={index} count={4} onMove={by => onMove(index, by)} />
+            <CheckNotes at={`weekly-${row.id}`} />
           </div>
         </div>
       )}
@@ -337,9 +368,6 @@ export default function TuewedEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
-  const [popupReq, setPopupReq] = useState<PopupRequest | null>(null);
-  // "Yes, on purpose" answers per action, forgotten once that problem goes away.
-  const [okd, setOkd] = useState<Set<string>>(new Set());
   const [previewUrl, setPreviewUrl]     = useState(`/tueswed-preview?src=${src}${pkg}`);
   const [fit, setFit]                   = useState<FitReport | null>(null);
   const iframeRef    = useRef<HTMLIFrameElement>(null);
@@ -434,6 +462,9 @@ export default function TuewedEditorPage() {
   // Up / Down: I, II and III are fixed spots on the page, so the dishes trade
   // places between them.
   function handleCourseMove(index: number, by: number) {
+    // The notes travel with their dish.
+    const a = `course-${index + 1}`, b = `course-${index + by + 1}`;
+    if (index + by >= 0 && index + by < 3) check.moveNotes(id => (id === a ? b : id === b ? a : id));
     setMenu(m => {
       if (!m) return m;
       const moved = moveItem<TuewedCourse>(m.courses, index, by);
@@ -494,32 +525,12 @@ export default function TuewedEditorPage() {
     } catch { setPublishing(false); setSaveStatus('error'); setSaveMsg('Network error while publishing'); }
   }
 
-  useEffect(() => {
-    if (!menu) return;
-    const keys = new Set(tueswedChecks(menu).map((p) => p.key));
-    const fitKnown = fit !== null;
-    tueswedFitProblems(fit).forEach((p) => keys.add(p.key));
-    setOkd((prev) => {
-      const next = new Set([...prev].filter((k) => {
-        const key = k.slice(k.indexOf(':') + 1);
-        return keys.has(key) || (!fitKnown && key.startsWith('fit-'));
-      }));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [menu, fit]);
-
-  // Print / Make Active → "Is this on purpose?" (never blocks).
-  function askOrGo(kind: 'print' | 'publish') {
-    if (!menu) return;
-    const items = [...tueswedFitProblems(fit).map((p) => ({ ...p, serious: true })), ...tueswedChecks(menu)];
-    const pending = items.filter((p) => !okd.has(kind + ':' + p.key));
-    if (pending.length) { setPopupReq({ kind, n: Date.now(), items: pending }); return; }
-    if (kind === 'print') doPrint(); else doPublish();
-  }
-  function confirmed(kind: 'print' | 'publish', items: Problem[]) {
-    setOkd((prev) => new Set([...prev, ...items.map((p) => kind + ':' + p.key)]));
-    if (kind === 'print') doPrint(); else doPublish();
-  }
+  const check = useMenuCheck({
+    menuName: 'Tuesday and Wednesday specials', menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? [...tueswedFitProblems(fit).map((p) => ({ ...p, serious: true })), ...tueswedChecks(menu)] : [],
+    fitPending: fit === null,
+    go: kind => (kind === 'print' ? doPrint() : doPublish()),
+  });
   function doPrint() {
     if (menu) localStorage.setItem('siena-tueswed-print-data', JSON.stringify(menu));
     window.open(`/tueswed-print?src=${src}${pkg}&warned=1&fitwarned=1`, '_blank');
@@ -543,6 +554,7 @@ export default function TuewedEditorPage() {
     saveStatus === 'error'  ? 'save-status error'  : 'save-status';
 
   return (
+    <MenuCheckProvider check={check}>
     <div className="app">
       {recoveryBanner}
 
@@ -554,7 +566,7 @@ export default function TuewedEditorPage() {
             <Link href="/" className="btn-home">🏠 Home</Link>
         </div>
 
-        <ProblemPopup problems={tueswedFitProblems(fit)} request={popupReq} onConfirm={confirmed} />
+        <ProblemPopup problems={tueswedFitProblems(fit)} request={check.popupReq} onConfirm={check.confirmed} />
 
           {isFix && (
             <div className="draft-banner fix-banner">
@@ -616,6 +628,7 @@ export default function TuewedEditorPage() {
                     raw={menu.special.raw}
                     onRaw={raw => setMenu(m => m && m.special ? { ...m, special: { ...m.special, raw } } : m)}
                   />
+                  <CheckNotes at="special" />
                 </div>
               </div>
             </BigSection>
@@ -689,6 +702,7 @@ export default function TuewedEditorPage() {
                         placeholder="e.g. Three wines, one per course"
                       />
                     </div>
+                    <CheckNotes at="addon" />
                   </>
                 )}
               </div>
@@ -753,13 +767,14 @@ export default function TuewedEditorPage() {
               <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
               <button
                 className="btn-publish"
-                onClick={() => askOrGo('publish')}
-                disabled={publishing}
+                onClick={() => check.askOrGo('publish')}
+                disabled={publishing || check.busy}
               >
-                {publishing ? 'Publishing…' : 'Make This the Active Menu'}
+                {publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}
               </button>
             </div>
           )}
+        <CheckBar />
         <div className="editor-footer">
           <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>
             {saveStatus === 'saved'  ? '✓ Saved' :
@@ -774,9 +789,10 @@ export default function TuewedEditorPage() {
           />
           <button
             className="btn-print"
-            onClick={() => askOrGo('print')}
+            onClick={() => check.askOrGo('print')}
+            disabled={check.busy}
           >
-            Print Menu
+            {check.busy ? 'Checking…' : 'Print Menu'}
           </button>
         </div>
       </div>
@@ -802,5 +818,6 @@ export default function TuewedEditorPage() {
       </div>
 
     </div>
+    </MenuCheckProvider>
   );
 }

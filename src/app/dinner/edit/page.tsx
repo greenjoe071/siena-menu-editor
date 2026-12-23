@@ -5,8 +5,11 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import ProblemPopup, { useReveal, type Problem, type PopupRequest } from '@/components/ProblemPopup';
+import ProblemPopup, { useReveal, type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck } from '@/lib/menu-checks';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { publishErrorMessage } from '@/lib/publish-error';
 import {
   DragDropContext,
@@ -168,6 +171,34 @@ function dinnerChecks(m: MenuData): Problem[] {
   out.push(...duplicateChecks(names));
   return out;
 }
+// Words the AI check reads. Hidden dishes don't print, so they're skipped.
+function checkFields(m: MenuData): CheckField[] {
+  return [
+    field(m, ['header', 'sub_page_1'], 'Line under the restaurant name', 'header', 'the restaurant header'),
+    field(m, ['header', 'sub_other_pages'], 'Season line', 'header', 'the season line'),
+    field(m, ['about_blurb'], 'About the restaurant', 'about', 'the About blurb'),
+    ...(Object.keys(SECTION_LABELS) as SectionId[]).flatMap((sid) => {
+      const label = SECTION_LABELS[sid];
+      return [
+        field(m, ['sections', sid, 'title'], `${label} heading`, `section-${sid}`, `the ${label} title`),
+        ...m.sections[sid].items.flatMap((d, i) => (isShown(d) ? dish(m, ['sections', sid, 'items', i], {
+          id: `dish-${d.id}`, at: `dish-${d.id}`, label: sid === 'non-alcoholic' ? 'Drink' : `${label} dish`,
+          asks: sid === 'non-alcoholic' ? 'nuts' : 'all',
+        }) : [])),
+      ];
+    }),
+    ...(['salad_addons', 'pasta_addons', 'steak_addons'] as const).flatMap((key) => {
+      const b = m[key], say = `the ${ADDON_LABELS[key]}`;
+      return b.enabled ? [
+        field(m, [key, 'label'], `${ADDON_LABELS[key]} heading`, key, say),
+        ...b.items.flatMap((it, i) => (it.enabled ? [field(m, [key, 'items', i, 'name'], ADDON_LABELS[key], key, say, `${key}-${it.id}.name`)] : [])),
+        ...(key === 'pasta_addons' ? [field(m, [key, 'tail'], `${ADDON_LABELS[key]} closing note`, key, say)] : []),
+      ] : [];
+    }),
+    field(m, ['bread_note', 'title'], 'Bread note heading', 'bread', 'the bread note'),
+    field(m, ['bread_note', 'body'], 'Bread note', 'bread', 'the bread note'),
+  ];
+}
 // Sections Chef can add a dish to, with how many may show and the button wording.
 const ADDABLE: Partial<Record<SectionId, { max: number; label: string; button: string }>> = {
   pasta:    { max: PASTA_MAX_VISIBLE,    label: 'Pasta',    button: '+ Add a pasta dish' },
@@ -325,6 +356,7 @@ function AddonBlockEditor({
               />
             </div>
           )}
+          <CheckNotes at={blockKey} />
         </div>
       </div>
     </div>
@@ -482,6 +514,7 @@ function DishRow({
                 />
               </div>
             )}
+            <CheckNotes at={`dish-${dish.id}`} />
           </div>
         </div>
       )}
@@ -538,6 +571,7 @@ function SectionBlock({
             )}
           </div>
 
+          <CheckNotes at={`section-${sectionId}`} />
           <div className="field-hint" style={{ fontSize: '12px', opacity: 0.7, margin: '2px 0 8px' }}>
             Order on the menu: down the left column, then down the right column.
           </div>
@@ -611,24 +645,12 @@ export default function DinnerDraftEditorPage() {
   // Fit check from the preview (validate.js). Joe, Oct 2026: typing ALWAYS
   // saves; a menu that doesn't fit only blocks "Make This the Active Menu".
   const [fit, setFit] = useState<FitReport | null>(null);
-  const [popupReq, setPopupReq] = useState<PopupRequest | null>(null);
-  // "Yes, on purpose" answers, per action ('print:key' / 'publish:key').
-  const [okd, setOkd] = useState<Set<string>>(new Set());
-
-  // An "on purpose" answer lasts only while that problem is still there.
-  useEffect(() => {
-    if (!menu) return;
-    const keys = new Set(dinnerChecks(menu).map((p) => p.key));
-    const fitKnown = fit !== null;
-    fitProblems(fit).forEach((p) => keys.add(p.key));
-    setOkd((prev) => {
-      const next = new Set([...prev].filter((k) => {
-        const key = k.slice(k.indexOf(':') + 1);
-        return keys.has(key) || (!fitKnown && key.startsWith('fit-'));
-      }));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [menu, fit]);
+  const check = useMenuCheck({
+    menuName: 'Dinner menu', menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? [...fitProblems(fit).map((p) => ({ ...p, serious: true })), ...dinnerChecks(menu)] : [],
+    fitPending: fit === null,
+    go: (kind) => (kind === 'print' ? doPrint() : doPublish()),
+  });
 
   useEffect(() => {
     function onMessage(e: MessageEvent) {
@@ -776,18 +798,6 @@ export default function DinnerDraftEditorPage() {
 
   // ── Render ─────────────────────────────────────────────────────────────
 
-  // Print / Make Active → ask about anything worth a second look (never blocks).
-  function askOrGo(kind: 'print' | 'publish') {
-    if (!menu) return;
-    const items = [...fitProblems(fit).map((p) => ({ ...p, serious: true })), ...dinnerChecks(menu)];
-    const pending = items.filter((p) => !okd.has(kind + ':' + p.key));
-    if (pending.length) { setPopupReq({ kind, n: Date.now(), items: pending }); return; }
-    if (kind === 'print') doPrint(); else doPublish();
-  }
-  function confirmed(kind: 'print' | 'publish', items: Problem[]) {
-    setOkd((prev) => new Set([...prev, ...items.map((p) => kind + ':' + p.key)]));
-    if (kind === 'print') doPrint(); else doPublish();
-  }
   function doPrint() {
     if (menu) localStorage.setItem('siena-print-data', JSON.stringify(menu));
     // The pop-up already asked (fit included) — the print page shouldn't ask again.
@@ -812,6 +822,7 @@ export default function DinnerDraftEditorPage() {
     !!fit?.problems.some((p) => p.type === 'addon-wrap' && `${(p as { block?: string }).block}_addons` === key);
 
   return (
+    <MenuCheckProvider check={check}>
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
@@ -829,11 +840,11 @@ export default function DinnerDraftEditorPage() {
             </div>
           )}
 
-          <ProblemPopup problems={fitProblems(fit)} request={popupReq} onConfirm={confirmed} />
+          <ProblemPopup problems={fitProblems(fit)} request={check.popupReq} onConfirm={check.confirmed} />
 
           <div className="editor-scroll">
             {/* Restaurant header */}
-            <div className="page-group">
+            <div className="page-group" data-problem="header">
               <div className="page-group-label">Restaurant header</div>
               <div className="field-group">
                 <label>Restaurant name</label>
@@ -847,15 +858,17 @@ export default function DinnerDraftEditorPage() {
                 <label>Season line (all other pages)</label>
                 <input value={menu.header.sub_other_pages} onChange={(e) => setHeader('sub_other_pages', e.target.value)} />
               </div>
+              <CheckNotes at="header" />
             </div>
 
             {/* About */}
-            <div className="page-group">
+            <div className="page-group" data-problem="about">
               <div className="page-group-label">Page 1 — About blurb</div>
               <div className="field-group">
                 <label>About blurb</label>
                 <textarea rows={4} value={menu.about_blurb} onChange={(e) => setTopLevel('about_blurb', e.target.value)} />
               </div>
+              <CheckNotes at="about" />
             </div>
 
             {/* Sections by page, with add-on blocks inserted after their section */}
@@ -890,7 +903,7 @@ export default function DinnerDraftEditorPage() {
             })}
 
             {/* Bread note */}
-            <div className="page-group">
+            <div className="page-group" data-problem="bread">
               <div className="page-group-label">Bread note (page 1 footer)</div>
               <div className="field-group">
                 <label>Title</label>
@@ -900,6 +913,7 @@ export default function DinnerDraftEditorPage() {
                 <label>Body</label>
                 <textarea rows={4} value={menu.bread_note.body} onChange={(e) => setBreadNote('body', e.target.value)} />
               </div>
+              <CheckNotes at="bread" />
             </div>
 
             {/* Footer text */}
@@ -920,6 +934,7 @@ export default function DinnerDraftEditorPage() {
             </div>
           </div>
 
+          <CheckBar />
           <div className="editor-footer editor-footer--draft">
             <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>{saveMsg || 'Auto-saves as you type'}</span>
             <EarlierVersions
@@ -929,17 +944,18 @@ export default function DinnerDraftEditorPage() {
             />
             <button
               className="btn-print"
-              onClick={() => askOrGo('print')}
+              onClick={() => check.askOrGo('print')}
+              disabled={check.busy}
             >
-              {isFix ? 'Print Menu' : 'Print Draft'}
+              {check.busy ? 'Checking…' : isFix ? 'Print Menu' : 'Print Draft'}
             </button>
             {!isFix && (
               <button
                 className="btn-publish"
-                onClick={() => askOrGo('publish')}
-                disabled={publishing}
+                onClick={() => check.askOrGo('publish')}
+                disabled={publishing || check.busy}
               >
-                {publishing ? 'Publishing…' : 'Make This the Active Menu'}
+                {publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}
               </button>
             )}
           </div>
@@ -966,5 +982,6 @@ export default function DinnerDraftEditorPage() {
         </div>
       </div>
     </DragDropContext>
+    </MenuCheckProvider>
   );
 }

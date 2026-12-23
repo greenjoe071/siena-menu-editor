@@ -6,7 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { publishErrorMessage } from '@/lib/publish-error';
-import { confirmPrintWarnings } from '@/lib/print-warnings';
+import ProblemPopup, { useReveal } from '@/components/ProblemPopup';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
+import { printProblems } from '@/lib/print-warnings';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -65,14 +69,33 @@ const SECTION_NAMES: Record<string, string> = {
 };
 function sectionLabel(id: string) { return SECTION_NAMES[id] ?? id; }
 
+// Words the AI check reads.
+function checkFields(m: MenuData): CheckField[] {
+  const names = (key: 'wines' | 'beers', label: string) => m[key].map((it, i) =>
+    field(m, [key, i, 'name'], label, `${key}-${it.id}`, `“${it.name.trim()}”`, `${key}-${it.id}.name`));
+  return [
+    ...m.hh_specials.map((it, i) => field(m, ['hh_specials', i, 'label'], 'Happy hour special', `special-${it.id}`, 'The Specials', `special-${it.id}.label`)),
+    ...m.small_plates.flatMap((it, i) => dish(m, ['small_plates', i], { id: `plate-${it.id}`, at: `plate-${it.id}`, label: 'Small plate', max: 240 })),
+    ...m.cocktails.flatMap((it, i) => [
+      ...dish(m, ['cocktails', i], { id: `cocktail-${it.id}`, at: `cocktail-${it.id}`, label: 'Drink', max: 240, asks: 'nuts' }),
+      field(m, ['cocktails', i, 'floater'], 'Drink upgrade', `cocktail-${it.id}`, `the “${it.name.trim()}” floater`, `cocktail-${it.id}.floater`),
+    ]),
+    ...names('wines', 'Wine name'),
+    ...names('beers', 'Beer name'),
+    field(m, ['promo', 'eyebrow'], 'Bar promo, small line', 'promo', 'the bar promo'),
+    field(m, ['promo', 'headline'], 'Bar promo, headline', 'promo', 'the bar promo'),
+  ];
+}
+
 // ── Section wrapper ───────────────────────────────────────────────────────
 
 function SectionPanel({ title, note, defaultOpen, children }: {
   title: string; note?: string; defaultOpen?: boolean; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
+  const revealRef = useReveal(() => setOpen(true));
   return (
-    <div className="section-block">
+    <div className="section-block" ref={revealRef} data-reveal>
       <div className="section-block-header" onClick={() => setOpen(o => !o)}>
         <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
         <span className="section-title-label">{title}</span>
@@ -96,7 +119,7 @@ function HhSpecialRow({ item, onChange }: {
   onChange: (updated: HhSpecial) => void;
 }) {
   return (
-    <div className="dish-row">
+    <div className="dish-row" data-problem={`special-${item.id}`}>
       <div className="dish-fields">
         <div className="dish-field-row" style={{ gap: '12px' }}>
           <div className="field-group price-field" style={{ flex: '0 0 88px' }}>
@@ -120,6 +143,7 @@ function HhSpecialRow({ item, onChange }: {
             />
           </div>
         </div>
+        <CheckNotes at={`special-${item.id}`} />
       </div>
     </div>
   );
@@ -133,7 +157,7 @@ function SmallPlateRow({ item, onChange }: {
   onChange: (updated: SmallPlate) => void;
 }) {
   return (
-    <div className="dish-row">
+    <div className="dish-row" data-problem={`plate-${item.id}`}>
       <div className="dish-row-header">
         <span className="dish-name-preview">{item.name || '(unnamed)'}</span>
       </div>
@@ -169,6 +193,7 @@ function SmallPlateRow({ item, onChange }: {
             style={{ resize: 'vertical', fontFamily: 'inherit', fontSize: 'inherit' }}
           />
         </div>
+        <CheckNotes at={`plate-${item.id}`} />
       </div>
     </div>
   );
@@ -184,7 +209,7 @@ function CocktailRow({ item, onChange }: {
 }) {
   const hasFloater = item.floater.trim() !== '';
   return (
-    <div className="dish-row">
+    <div className="dish-row" data-problem={`cocktail-${item.id}`}>
       <div className="dish-row-header">
         <span className="dish-name-preview">{item.name || '(unnamed)'}</span>
       </div>
@@ -251,6 +276,7 @@ function CocktailRow({ item, onChange }: {
             </div>
           )}
         </div>
+        <CheckNotes at={`cocktail-${item.id}`} />
       </div>
     </div>
   );
@@ -264,7 +290,7 @@ function WineRow({ item, onChange }: {
   onChange: (updated: Wine) => void;
 }) {
   return (
-    <div className="dish-row">
+    <div className="dish-row" data-problem={`wines-${item.id}`}>
       <div className="dish-fields">
         <div className="dish-field-row" style={{ gap: '12px' }}>
           <div className="field-group" style={{ flex: 1 }}>
@@ -295,6 +321,7 @@ function WineRow({ item, onChange }: {
             />
           </div>
         </div>
+        <CheckNotes at={`wines-${item.id}`} />
       </div>
     </div>
   );
@@ -308,7 +335,7 @@ function BeerRow({ item, onChange }: {
   onChange: (updated: Beer) => void;
 }) {
   return (
-    <div className="dish-row">
+    <div className="dish-row" data-problem={`beers-${item.id}`}>
       <div className="dish-fields">
         <div className="dish-field-row" style={{ gap: '12px' }}>
           <div className="field-group" style={{ flex: 1 }}>
@@ -330,6 +357,7 @@ function BeerRow({ item, onChange }: {
             />
           </div>
         </div>
+        <CheckNotes at={`beers-${item.id}`} />
       </div>
     </div>
   );
@@ -358,6 +386,11 @@ export default function HappyhourEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const check = useMenuCheck({
+    menuName: 'Happy hour menu', menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? printProblems('happyhour', menu, saveStatus === 'error') : [],
+    go: (kind) => (kind === 'print' ? doPrint() : handlePublish()),
+  });
   // null = not yet validated; true = fits; false = overflow
   const [validationFits, setValidationFits] = useState<boolean | null>(null);
   const [worstSection, setWorstSection] = useState<string | null>(null);
@@ -461,6 +494,11 @@ export default function HappyhourEditorPage() {
     } catch { setPublishing(false); setSaveStatus('error'); setSaveMsg('Network error while publishing'); }
   }
 
+  function doPrint() {
+    localStorage.setItem('siena-happyhour-print-data', JSON.stringify(menu));
+    window.open(`/happyhour-print?src=${isFix ? 'current' : 'draft'}&warned=1`, '_blank');
+  }
+
   if (!menu) {
     return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>Loading…</div>;
   }
@@ -473,8 +511,10 @@ export default function HappyhourEditorPage() {
   const overflowSection = validationFits === false && worstSection ? sectionLabel(worstSection) : null;
 
   return (
+    <MenuCheckProvider check={check}>
     <div className="app">
       {recoveryBanner}
+      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
       {/* ── Editor pane ───────────────────────────────────────────── */}
       <div className="editor-pane">
         <div className="editor-header">
@@ -548,7 +588,7 @@ export default function HappyhourEditorPage() {
           {/* Bar Promo */}
           <div className="page-group">
             <div className="page-group-label">Bar Promo</div>
-            <div className="dish-row">
+            <div className="dish-row" data-problem="promo">
               <div className="dish-fields">
                 <div className="field-group">
                   <label>Eyebrow (small uppercase line)</label>
@@ -568,6 +608,7 @@ export default function HappyhourEditorPage() {
                     placeholder="e.g. $10 Signature Cocktails"
                   />
                 </div>
+                <CheckNotes at="promo" />
               </div>
             </div>
           </div>
@@ -578,9 +619,10 @@ export default function HappyhourEditorPage() {
           {!isFix && (
             <div className="editor-footer editor-footer--publish">
               <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-              <button className="btn-publish" onClick={handlePublish} disabled={publishing}>{publishing ? 'Publishing…' : 'Make This the Active Menu'}</button>
+              <button className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
             </div>
           )}
+        <CheckBar />
         <div className="editor-footer">
           <span className={saveStatusClass}>{saveStatus !== 'error' && fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves as you type')}</span>
           <EarlierVersions
@@ -590,15 +632,11 @@ export default function HappyhourEditorPage() {
           />
           <button
             className="btn-print"
-            disabled={validationFits === false}
+            disabled={validationFits === false || check.busy}
             title={validationFits === false ? 'Fix overflow before printing' : undefined}
-            onClick={() => {
-              if (menu && !confirmPrintWarnings('happyhour', menu, saveStatus === 'error')) return;
-              if (menu) localStorage.setItem('siena-happyhour-print-data', JSON.stringify(menu));
-              window.open(`/happyhour-print?src=${isFix ? 'current' : 'draft'}&warned=1`, '_blank');
-            }}
+            onClick={() => check.askOrGo('print')}
           >
-            Print Menu
+            {check.busy ? 'Checking…' : 'Print Menu'}
           </button>
         </div>
       </div>
@@ -628,5 +666,6 @@ export default function HappyhourEditorPage() {
         />
       </div>
     </div>
+    </MenuCheckProvider>
   );
 }

@@ -6,8 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
-import ProblemPopup, { type Problem, type PopupRequest } from '@/components/ProblemPopup';
+import ProblemPopup, { type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck, tooLongCheck } from '@/lib/menu-checks';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { publishErrorMessage } from '@/lib/publish-error';
 import {
   DragDropContext,
@@ -162,6 +165,33 @@ function weekendChecks(m: WeekendMenuData): Problem[] {
   return out;
 }
 
+// Words the AI check reads.
+function checkFields(m: WeekendMenuData): CheckField[] {
+  return [
+    ...(['starters', 'entrees'] as const).flatMap((sid) => {
+      const sec = m.sections[sid], label = sid === 'starters' ? 'Starters' : 'Entrees', at = `section-${sid}`;
+      return [
+        field(m, ['sections', sid, 'title'], `${label} heading`, at, `the ${label} title`),
+        ...sec.items.flatMap((d, i) => dish(m, ['sections', sid, 'items', i], {
+          id: `dish-${d.id}`, at: `dish-${d.id}`, label: `${label} dish`, max: 400,   // same as weekend-schema.ts
+        })),
+      ];
+    }),
+    ...(m.dessert ? [
+      field(m, ['dessert', 'title'], 'Dessert heading', 'dessert', 'the dessert title'),
+      ...dish(m, ['dessert'], { id: 'dessert-dish', at: 'dessert', label: 'Dessert', max: 400 }),
+    ] : []),
+    ...(m.weekly.enabled === false ? [] : m.weekly.rows.flatMap((r, i) => {
+      const say = `the weekly special ${i + 1}`, at = `weekly-${r.id}`, path = ['weekly', 'rows', i];
+      return [
+        field(m, [...path, 'day_label'], 'Weekly special, day', at, say, `${at}.day`),
+        field(m, [...path, 'headline'], 'Weekly special, headline', at, say, `${at}.headline`),
+        field(m, [...path, 'detail'], 'Weekly special, details', at, say, `${at}.detail`),
+      ];
+    })),
+  ];
+}
+
 function menuHasHardLimitViolation(m: WeekendMenuData): boolean {
   if (m.policy_line.length   > L.policyLine)   return true;
   if (m.dessert) {
@@ -294,6 +324,7 @@ function DishCard({
               raw={dish.raw} onRaw={raw => onChange(sectionId, index, { ...dish, raw })}
               index={index} count={count} onMove={by => onMove(sectionId, index, by)}
             />
+            <CheckNotes at={`dish-${dish.id}`} />
           </div>
         </div>
       )}
@@ -330,6 +361,7 @@ function SectionBlock({
         </div>
         <input value={section.title} onChange={e => onChange(sectionId, { ...section, title: e.target.value })} />
       </div>
+      <CheckNotes at={`section-${sectionId}`} />
 
       <Droppable droppableId={sectionId} type="dish">
         {(provided) => (
@@ -416,6 +448,7 @@ function WeeklyRowItem({ row, index, count, onChange, onMove }: {
               <textarea rows={2} value={row.detail} onChange={e => set('detail', e.target.value)} placeholder="Description of the special" />
             </div>
             <DishActs index={index} count={count} onMove={by => onMove(index, by)} />
+            <CheckNotes at={`weekly-${row.id}`} />
           </div>
         </div>
       )}
@@ -507,6 +540,7 @@ function DessertBlock({ dessert, onChange }: {
               </div>
               <textarea rows={2} value={dessert.desc} onChange={e => set('desc', e.target.value)} placeholder="e.g. Custard cream and pine nut tart, lemon zest, powdered sugar." />
             </div>
+            <CheckNotes at="dessert" />
           </div>
         </div>
       )}
@@ -537,17 +571,11 @@ export default function WeekendEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
-  const [popupReq, setPopupReq] = useState<PopupRequest | null>(null);
-  // "Yes, on purpose" answers per action, forgotten once that problem goes away.
-  const [okd, setOkd] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    if (!menu) return;
-    const keys = new Set(weekendChecks(menu).map((p) => p.key));
-    setOkd((prev) => {
-      const next = new Set([...prev].filter((k) => keys.has(k.slice(k.indexOf(':') + 1))));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [menu]);
+  const check = useMenuCheck({
+    menuName: M.heading, menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? weekendChecks(menu) : [],
+    go: kind => (kind === 'print' ? doPrint() : doPublish()),
+  });
   const [previewUrl, setPreviewUrl] = useState(`/${id}-preview?src=${isFix ? 'current' : 'draft'}`);
   const iframeRef    = useRef<HTMLIFrameElement>(null);
   const prevJsonRef  = useRef<string>('');
@@ -707,17 +735,6 @@ export default function WeekendEditorPage() {
     } catch { setPublishing(false); setSaveStatus('error'); setSaveMsg('Network error while publishing'); }
   }
 
-  // Print / Make Active → "Is this on purpose?" (never blocks).
-  function askOrGo(kind: 'print' | 'publish') {
-    if (!menu) return;
-    const pending = weekendChecks(menu).filter((p) => !okd.has(kind + ':' + p.key));
-    if (pending.length) { setPopupReq({ kind, n: Date.now(), items: pending }); return; }
-    if (kind === 'print') doPrint(); else doPublish();
-  }
-  function confirmed(kind: 'print' | 'publish', items: Problem[]) {
-    setOkd((prev) => new Set([...prev, ...items.map((p) => kind + ':' + p.key)]));
-    if (kind === 'print') doPrint(); else doPublish();
-  }
   function doPrint() {
     if (menu) localStorage.setItem(`siena-${id}-print-data`, JSON.stringify(menu));
     window.open(`/${id}-print?src=${isFix ? 'current' : 'draft'}&warned=1&fitwarned=1`, '_blank');
@@ -737,10 +754,11 @@ export default function WeekendEditorPage() {
     saveStatus === 'error'  ? 'save-status error'  : 'save-status';
 
   return (
+    <MenuCheckProvider check={check}>
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={[]} request={popupReq} onConfirm={confirmed} />
+      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
 
         {/* ── Editor pane ──────────────────────────────────────────── */}
         <div className="editor-pane">
@@ -802,9 +820,10 @@ export default function WeekendEditorPage() {
           {!isFix && (
             <div className="editor-footer editor-footer--publish">
               <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-              <button className="btn-publish" onClick={() => askOrGo('publish')} disabled={publishing}>{publishing ? 'Publishing…' : 'Make This the Active Menu'}</button>
+              <button className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
             </div>
           )}
+          <CheckBar />
           <div className="editor-footer">
             <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>
               {saveStatus === 'saved'  ? '✓ Saved' :
@@ -819,9 +838,10 @@ export default function WeekendEditorPage() {
             />
             <button
               className="btn-print"
-              onClick={() => askOrGo('print')}
+              onClick={() => check.askOrGo('print')}
+              disabled={check.busy}
             >
-              Print Menu
+              {check.busy ? 'Checking…' : 'Print Menu'}
             </button>
           </div>
         </div>
@@ -848,5 +868,6 @@ export default function WeekendEditorPage() {
 
       </div>
     </DragDropContext>
+    </MenuCheckProvider>
   );
 }

@@ -10,11 +10,14 @@
 // Plus a layout check done on the print page itself ("doesn't seem to fit").
 //
 // Used in two places with the same rules:
-//   - editors: confirmPrintWarnings() before opening the print tab
+//   - editors: printProblems() in the "Is this on purpose?" pop-up (Dinner and
+//     the specials menus have their own fuller lists)
 //   - print/preview routes: withPrintGuard() wraps window.print() so prints
 //     started from a menu's landing page (Most Recent / Past Menus) or a View
 //     page's Print button ask too. Editor-opened prints pass &warned=1 so the
 //     data warnings aren't asked twice; the fit check still runs there.
+
+import type { Problem } from '@/components/ProblemPopup';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Data = any;
@@ -182,20 +185,13 @@ export function printWarnings(menu: PrintMenuId, data: Data): string[] {
   try { const c = new Checker(); CHECKS[menu](data, c); return c.finish(); } catch { return []; }
 }
 
-export function printWarningMessage(warnings: string[]): string {
-  return 'Heads up before printing:\n\n• ' + warnings.join('\n• ') + '\n\nPrint anyway?';
-}
-
 export const UNSAVED_WARNING = 'Your latest changes are NOT saved yet — the printout will include them, but they will be gone if you leave this page';
 
-/**
- * Editor side: true = go ahead and print. `saveFailed` adds the unsaved-
- * changes warning (the editor's last autosave was rejected or errored).
- */
-export function confirmPrintWarnings(menu: PrintMenuId, data: Data, saveFailed = false): boolean {
-  const w = printWarnings(menu, data);
-  if (saveFailed) w.unshift(UNSAVED_WARNING);
-  return w.length === 0 || window.confirm(printWarningMessage(w));
+/** Editor side: the same warnings, as items for the "Is this on purpose?" pop-up. */
+export function printProblems(menu: PrintMenuId, data: Data, saveFailed = false): Problem[] {
+  const w = printWarnings(menu, data).map((t): Problem => ({ key: 'warn-' + t, title: t + '.', body: '' }));
+  if (saveFailed) w.unshift({ key: 'warn-unsaved', serious: true, title: UNSAVED_WARNING + '.', body: '' });
+  return w;
 }
 
 export const FIT_WARNING = 'This menu doesn’t seem to fit the page, double check before committing to this';

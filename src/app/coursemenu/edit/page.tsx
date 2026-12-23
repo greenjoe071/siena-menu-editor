@@ -5,10 +5,11 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import ProblemPopup, { ProblemNote, type Problem, type PopupRequest } from '@/components/ProblemPopup';
+import ProblemPopup, { ProblemNote, type Problem } from '@/components/ProblemPopup';
 import { publishErrorMessage } from '@/lib/publish-error';
-import MenuNotes, { type MenuNote, type NoteActions, type SpellSuggestion } from '@/components/MenuNotes';
-import { addToDescription, answer, carryAnswers, dishKey, isAnswered, type Answers, type MenuQuestion } from '@/lib/menu-notes';
+import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
+import { useMenuCheck } from '@/lib/use-menu-check';
+import { dish, field, type CheckField } from '@/lib/menu-fields';
 
 // Generic 2–4 course menu editor (handoff-coursemenu). Same flow as Tue–Wed:
 // /coursemenu/edit edits the draft, /coursemenu/fix (same component) edits the
@@ -130,31 +131,17 @@ function plainProblems(issues: ValidateIssue[]): Problem[] {
   });
 }
 
-// Words sent to the AI spelling check (Oct 2026), each labelled so Claude
-// knows what it's reading. ids match setSpellField below.
-function spellFields(m: CourseMenuData): { id: string; label: string; text: string }[] {
-  const out = [
-    { id: 'header', label: 'Menu name at the top', text: m.header },
-    { id: 'description', label: 'One-line description under the menu name', text: m.description },
+// Words the AI check reads.
+function checkFields(m: CourseMenuData): CheckField[] {
+  return [
+    field(m, ['header'], 'Menu name at the top', 'hero', 'the menu name'),
+    field(m, ['description'], 'One-line description under the menu name', 'description', 'the line under the menu name'),
+    ...m.courses.flatMap((c, i) => dish(m, ['courses', i], {
+      id: c.id, label: `Course ${ROMAN[i]} dish`, at: c.id, say: `Course ${ROMAN[i]}`, name: 'title', max: L.courseDesc,
+    })),
+    field(m, ['addon', 'title'], 'Add-on name', 'addon', 'the add-on'),
+    field(m, ['addon', 'desc'], 'Add-on note', 'addon', 'the add-on note'),
   ];
-  m.courses.forEach((c, i) => {
-    out.push({ id: `${c.id}.title`, label: `Course ${ROMAN[i]} dish name`, text: c.title });
-    out.push({ id: `${c.id}.desc`, label: `Course ${ROMAN[i]} description`, text: c.desc });
-  });
-  out.push({ id: 'addon.title', label: 'Add-on name', text: m.addon.title });
-  out.push({ id: 'addon.desc', label: 'Add-on note', text: m.addon.desc });
-  return out.filter((f) => f.text.trim());
-}
-function spellTarget(fieldId: string): string {
-  if (fieldId === 'header') return 'hero';
-  if (fieldId === 'description') return 'description';
-  if (fieldId.startsWith('addon')) return 'addon';
-  return fieldId.split('.')[0];
-}
-function spellFieldName(fieldId: string): string {
-  const course = /^course-(\d)\.(title|desc)$/.exec(fieldId);
-  if (course) return `Course ${ROMAN[+course[1] - 1]}${course[2] === 'desc' ? ' description' : ''}`;
-  return ({ header: 'the menu name', description: 'the line under the menu name', 'addon.title': 'the add-on', 'addon.desc': 'the add-on note' } as Record<string, string>)[fieldId] ?? 'the menu';
 }
 
 // Things worth a second look at Print / Make Active (Oct 2026). Nothing is
@@ -183,26 +170,12 @@ function menuChecks(m: CourseMenuData): Problem[] {
   return out;
 }
 
-// Which questions Chef already answered, kept in this browser.
-const ANSWERS_KEY = 'siena-menu-check-answers';
-function readAnswers(): Answers {
-  try { return JSON.parse(localStorage.getItem(ANSWERS_KEY) ?? '{}') ?? {}; } catch { return {}; }
-}
-function writeAnswers(a: Answers) {
-  try { localStorage.setItem(ANSWERS_KEY, JSON.stringify(a)); } catch { /* full or blocked — just asked again */ }
-}
-const topicOf = (n: Exclude<MenuNote, { type: 'spell' }>) => `${n.q.kind}:${n.q.topic}`;
-const courseKey = (c: Course) => dishKey(c.title, c.desc);
-const fieldText = (m: CourseMenuData, id: string) => spellFields(m).find(f => f.id === id)?.text ?? '';
-
-function CourseCard({ course, index, count, flagged, problem, notes, noteActions, onChange, onMove }: {
+function CourseCard({ course, index, count, flagged, problem, onChange, onMove }: {
   course: Course;
   index: number;
   count: number;
   flagged: boolean;
   problem?: Problem;
-  notes: MenuNote[];
-  noteActions: NoteActions;
   onChange: (index: number, updated: Course) => void;
   onMove: (index: number, dir: -1 | 1) => void;
 }) {
@@ -254,7 +227,7 @@ function CourseCard({ course, index, count, flagged, problem, notes, noteActions
           />
         </div>
         <ProblemNote problem={problem} />
-        <MenuNotes notes={notes} {...noteActions} />
+        <CheckNotes at={course.id} />
       </div>
     </div>
   );
@@ -275,16 +248,6 @@ export default function CourseMenuEditorPage() {
   const [loadedJson, setLoadedJson] = useState<string | null>(null);
   // Page-fit problem shown in the footer — a warning only; saving never waits on it.
   const [fitMsg, setFitMsg] = useState('');
-  const [popupReq, setPopupReq] = useState<PopupRequest | null>(null);
-  // Things Chef already answered "yes, on purpose" — not asked again until they change.
-  const [okd, setOkd] = useState<Set<string>>(new Set());
-  const [spellBusy, setSpellBusy] = useState(false);
-  // What the last check found, still waiting for Chef. null = not checked yet.
-  const [notes, setNotes] = useState<MenuNote[] | null>(null);
-  const [checkMsg, setCheckMsg] = useState('');
-  // Show Check This Menu only once the AI key is set up on the server.
-  const [spellOn, setSpellOn] = useState(false);
-  useEffect(() => { fetch('/api/spellcheck').then(r => r.json()).then(d => setSpellOn(!!d.configured)).catch(() => {}); }, []);
   const { confirmSaved, banner: recoveryBanner } = useSaveSafety({
     storageKey: 'coursemenu:' + (isFix ? 'fix' : 'draft'), url: apiPath, payload: menu, loadedJson,
     setSaveStatus, setSaveMsg, onRestore: setMenu,
@@ -411,8 +374,7 @@ export default function CourseMenuEditorPage() {
     if (index + dir >= 0 && index + dir < (menu?.courses.length ?? 0)) {
       // The notes travel with their dish.
       const a = `course-${index + 1}`, b = `course-${index + dir + 1}`;
-      const swap = (id: string) => id.startsWith(a) ? id.replace(a, b) : id.startsWith(b) ? id.replace(b, a) : id;
-      setNotes(ns => ns && ns.map(n => ({ ...n, fieldId: swap(n.fieldId) })));
+      check.moveNotes(id => id === a ? b : id === b ? a : id);
     }
     setMenu(m => {
       if (!m) return m;
@@ -427,7 +389,7 @@ export default function CourseMenuEditorPage() {
 
   function handleClearAll() {
     if (!confirm('Clear the menu?\n\nThis blanks the price, description, every dish, and the add-on so you can start fresh. The number of courses and the footer stay.')) return;
-    setNotes(null); setCheckMsg('');
+    check.reset();
     setMenu(m => m && {
       ...m,
       price: '',
@@ -452,17 +414,15 @@ export default function CourseMenuEditorPage() {
     } catch { setPublishing(false); setSaveStatus('error'); setSaveMsg('Network error while publishing'); }
   }
 
-  // An "on purpose" answer lasts only while that problem is still there:
-  // once it's fixed, it's forgotten, so if it comes back Chef is asked again.
-  useEffect(() => {
-    if (!menu) return;
-    const fit = report && !report.fits ? (report.issues ?? []).map(i => 'fit-' + i.code) : [];
-    const keys = new Set([...fit, ...menuChecks(menu).map(p => p.key)]);
-    setOkd(prev => {
-      const next = new Set([...prev].filter(k => { const key = k.slice(k.indexOf(':') + 1); return keys.has(key) || key.startsWith('spell-') || key.startsWith('ask-'); }));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [menu, report]);
+  const issues = report && !report.fits ? report.issues ?? [] : [];
+  const flagged = new Set(issues.map(i => i.section));
+  const problems = plainProblems(issues);
+  const problemFor = (target: string) => problems.find(p => p.target === target);
+  const check = useMenuCheck({
+    menuName: 'Generic course menu', menu, setMenu, menuRef, fields: checkFields,
+    problems: menu ? [...problems.map(p => ({ ...p, key: 'fit-' + p.key, serious: true })), ...menuChecks(menu)] : [],
+    go: kind => (kind === 'print' ? doPrint() : doPublish()),
+  });
 
   if (!menu) {
     return (
@@ -472,144 +432,6 @@ export default function CourseMenuEditorPage() {
     );
   }
 
-  const issues = report && !report.fits ? report.issues ?? [] : [];
-  const flagged = new Set(issues.map(i => i.section));
-  const problems = plainProblems(issues);
-  const problemFor = (target: string) => problems.find(p => p.target === target);
-  // Everything worth asking about at Print / Make Active.
-  const askItems: Problem[] = [
-    ...problems.map(p => ({ ...p, key: 'fit-' + p.key, serious: true })),
-    ...menuChecks(menu),
-  ];
-  const askKeys = askItems.map(p => p.key).join('|');
-
-  // ── Check This Menu (spelling Oct 2026; questions + nuts Dec 2026) ──
-  /** Change one field for Chef, keeping the answers already given for the dish. */
-  function applyFix(fieldId: string, fix: (t: string) => string) {
-    const m = menuRef.current;
-    if (!m) return;
-    let next = m;
-    if (fieldId === 'header') next = { ...m, header: fix(m.header) };
-    else if (fieldId === 'description') next = { ...m, description: fix(m.description) };
-    else if (fieldId === 'addon.title') next = { ...m, addon: { ...m.addon, title: fix(m.addon.title) } };
-    else if (fieldId === 'addon.desc') next = { ...m, addon: { ...m.addon, desc: fix(m.addon.desc) } };
-    else {
-      const [cid, part] = fieldId.split('.') as [string, 'title' | 'desc'];
-      next = { ...m, courses: m.courses.map(c => c.id === cid ? { ...c, [part]: fix(c[part]) } : c) };
-      const was = m.courses.find(c => c.id === cid), now = next.courses.find(c => c.id === cid);
-      if (was && now) writeAnswers(carryAnswers(readAnswers(), courseKey(was), courseKey(now)));
-    }
-    menuRef.current = next;
-    setMenu(next);
-  }
-  const dropNote = (key: string) => setNotes(ns => ns && ns.filter(n => n.key !== key));
-  const noteActions: NoteActions = {
-    onUse: n => { applyFix(n.fieldId, t => t.replace(n.s.original, () => n.s.suggestion)); dropNote(n.key); },
-    onKeep: n => {
-      fetch('/api/spellcheck/words', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: n.s.original }) }).catch(() => {});
-      dropNote(n.key);
-    },
-    onAdd: (n, words) => {
-      const id = n.fieldId.split('.')[0];
-      const c = menuRef.current?.courses.find(x => x.id === id);
-      if (!c) return null;
-      const longer = addToDescription(c.desc, words, n.q.kind === 'noodle');
-      if (longer.length > L.courseDesc) return 'There\u2019s no room left in this description. Make it shorter, then add this.';
-      applyFix(`${id}.desc`, () => longer);
-      noteActions.onDismiss(n);
-      return null;
-    },
-    onDismiss: n => {
-      const c = menuRef.current?.courses.find(x => x.id === n.fieldId.split('.')[0]);
-      if (c) writeAnswers(answer(readAnswers(), courseKey(c), topicOf(n)));
-      dropNote(n.key);
-    },
-  };
-  /** Run the check and put what it finds under each dish. ok = the AI answered. */
-  async function runCheck(): Promise<{ found: MenuNote[]; ok: boolean }> {
-    const m = menuRef.current;
-    if (!m) return { found: [], ok: true };
-    let result: { suggestions: SpellSuggestion[]; questions: MenuQuestion[] } | null = null;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 26000);
-    try {
-      const res = await fetch('/api/spellcheck', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-        body: JSON.stringify({ menu: 'Generic course menu', fields: spellFields(m) }),
-      });
-      if (res.ok) result = await res.json();
-    } catch { /* offline or slow — said below the button */ }
-    finally { clearTimeout(timer); }
-
-    const answers = readAnswers();
-    const found: MenuNote[] = (result?.suggestions ?? []).map(sg => ({
-      type: 'spell', key: `spell-${sg.fieldId}-${sg.original}`, fieldId: sg.fieldId, s: sg,
-    }));
-    m.courses.forEach(c => {
-      const dish = courseKey(c);
-      if (dish === '|') return;
-      const mine = (result?.questions ?? []).filter(q => q.fieldId.startsWith(c.id + '.'));
-      for (const q of mine) {
-        const note: MenuNote = { type: 'ask', key: `ask-${dish}-${q.kind}:${q.topic}`, fieldId: q.fieldId, q };
-        if (!isAnswered(answers, dish, topicOf(note)) && !found.some(f => f.key === note.key)) found.push(note);
-      }
-    });
-    // Skip anything about words Chef changed while the check was running.
-    const now = menuRef.current ?? m;
-    const fresh = found.filter(n => fieldText(now, n.fieldId) === fieldText(m, n.fieldId));
-    setNotes(fresh);
-    setCheckMsg(result ? '' : 'The spelling check isn\u2019t available right now. Try again in a minute.');
-    return { found: fresh, ok: !!result };
-  }
-  function noteProblems(found: MenuNote[], ok: boolean): Problem[] {
-    const out: Problem[] = [];
-    for (const n of found) {
-      if (n.type === 'ask') out.push({
-        key: n.key, target: spellTarget(n.fieldId), serious: n.q.kind === 'allergy',
-        title: `${n.q.kind === 'allergy' ? 'Nuts: ' : ''}${n.q.question}`, body: `(${spellFieldName(n.fieldId.replace('.desc', '.title'))})`,
-      });
-      if (n.type === 'spell') out.push({
-        key: n.key, target: spellTarget(n.fieldId),
-        title: n.s.kind === 'misspelled'
-          ? `Spelling: \u201c${n.s.original}\u201d \u2192 \u201c${n.s.suggestion}\u201d?`
-          : `Usually written as \u201c${n.s.suggestion}\u201d (you have \u201c${n.s.original}\u201d).`,
-        body: `${n.s.why} (In ${spellFieldName(n.fieldId)}.)`,
-        use: { label: `Use \u201c${n.s.suggestion}\u201d`, run: () => noteActions.onUse(n) },
-        keep: () => noteActions.onKeep(n),
-      });
-    }
-    if (!ok) out.push({ key: 'ask-unavailable', title: 'The spelling check isn\u2019t available right now.', body: 'Spelling, missing ingredients and nuts weren\u2019t checked.' });
-    return out;
-  }
-
-  async function askOrGo(kind: 'print' | 'publish') {
-    if (spellBusy) return;
-    let extra: Problem[] = [];
-    if (spellOn) {
-      setSpellBusy(true);
-      const { found, ok } = await runCheck();
-      setSpellBusy(false);
-      extra = noteProblems(found, ok);
-    }
-    // Answers are per action: "yes" for Print doesn't count for Make Active.
-    const pending = [...askItems, ...extra].filter(p => !okd.has(kind + ':' + p.key));
-    if (pending.length) { setPopupReq({ kind, n: Date.now(), items: pending }); return; }
-    if (kind === 'print') doPrint(); else doPublish();
-  }
-  async function checkMenu() {
-    if (spellBusy) return;
-    setSpellBusy(true);
-    const { found } = await runCheck();
-    setSpellBusy(false);
-    if (found.length) setTimeout(() => document.querySelector('[data-note]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
-  }
-  function confirmed(kind: 'print' | 'publish', items: Problem[]) {
-    setOkd(prev => new Set([...prev, ...items.map(p => kind + ':' + p.key)]));
-    if (kind === 'print') doPrint(); else doPublish();
-  }
-  // A spelling note goes away by itself once Chef retypes the word.
-  const openNotes = (notes ?? []).filter(n => n.type !== 'spell' || fieldText(menu, n.fieldId).includes(n.s.original));
-  const notesFor = (target: string) => openNotes.filter(n => spellTarget(n.fieldId) === target);
   const showAddon = menu.addon.title !== '' || addonOpen;
   const n = menu.courses.length;
 
@@ -629,6 +451,7 @@ export default function CourseMenuEditorPage() {
   }
 
   return (
+    <MenuCheckProvider check={check}>
     <div className="app">
       {recoveryBanner}
 
@@ -640,7 +463,7 @@ export default function CourseMenuEditorPage() {
           <Link href="/" className="btn-home">🏠 Home</Link>
         </div>
 
-        <ProblemPopup problems={problems} request={popupReq} onConfirm={confirmed} />
+        <ProblemPopup problems={problems} request={check.popupReq} onConfirm={check.confirmed} />
 
         {isFix && (
           <div className="draft-banner fix-banner">
@@ -699,7 +522,7 @@ export default function CourseMenuEditorPage() {
                   </div>
                 </div>
                 <ProblemNote problem={problemFor('hero')} />
-                <MenuNotes notes={notesFor('hero')} {...noteActions} />
+                <CheckNotes at="hero" />
                 <div className="field-group" data-problem="description" style={{ marginBottom: 0 }}>
                   <div className="field-label-row">
                     <label>One-line description (optional)</label>
@@ -713,7 +536,7 @@ export default function CourseMenuEditorPage() {
                   />
                 </div>
                 <ProblemNote problem={problemFor('description')} />
-                <MenuNotes notes={notesFor('description')} {...noteActions} />
+                <CheckNotes at="description" />
               </div>
             </div>
           </div>
@@ -730,8 +553,6 @@ export default function CourseMenuEditorPage() {
                   count={n}
                   flagged={flagged.has(course.id)}
                   problem={problemFor(course.id)}
-                  notes={notesFor(course.id)}
-                  noteActions={noteActions}
                   onChange={handleCourseChange}
                   onMove={handleMoveCourse}
                 />
@@ -802,7 +623,7 @@ export default function CourseMenuEditorPage() {
                         placeholder="e.g. Three wines, one per course"
                       />
                     </div>
-                    <MenuNotes notes={notesFor('addon')} {...noteActions} />
+                    <CheckNotes at="addon" />
                   </>
                 )}
               </div>
@@ -847,23 +668,10 @@ export default function CourseMenuEditorPage() {
         {!isFix && (
           <div className="editor-footer editor-footer--publish">
             <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-            <button className="btn-publish" onClick={() => askOrGo('publish')} disabled={publishing}>{publishing ? 'Publishing…' : spellBusy ? 'Checking…' : 'Make This the Active Menu'}</button>
+            <button className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
           </div>
         )}
-        {spellOn && (
-          <div className="check-bar">
-            <button className="btn-check" onClick={checkMenu} disabled={spellBusy}>
-              {spellBusy ? 'Checking\u2026' : '\u2713 Check This Menu'}
-            </button>
-            <div className="check-status" aria-live="polite">
-              {checkMsg && <div className="check-status--off">{checkMsg}</div>}
-              {spellBusy ? 'This takes a few seconds.'
-                : notes === null ? 'Spelling in English and Italian, missing ingredients, and possible nuts'
-                : openNotes.length ? `${openNotes.length} ${openNotes.length === 1 ? 'thing' : 'things'} to look at \u2014 marked under each dish`
-                : checkMsg ? '' : 'All done. If a dish has nuts the check didn\u2019t ask about, please add them.'}
-            </div>
-          </div>
-        )}
+        <CheckBar />
         <div className="editor-footer">
           {!isFix && <button className="btn-new-week" onClick={handleClearAll}>Clear All</button>}
           <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>
@@ -879,10 +687,10 @@ export default function CourseMenuEditorPage() {
           />
           <button
             className="btn-print"
-            onClick={() => askOrGo('print')}
-            disabled={spellBusy}
+            onClick={() => check.askOrGo('print')}
+            disabled={check.busy}
           >
-            {spellBusy ? 'Checking…' : 'Print Menu'}
+            {check.busy ? 'Checking…' : 'Print Menu'}
           </button>
         </div>
       </div>
@@ -908,5 +716,6 @@ export default function CourseMenuEditorPage() {
       </div>
 
     </div>
+    </MenuCheckProvider>
   );
 }

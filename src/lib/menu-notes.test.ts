@@ -7,6 +7,7 @@ describe('menu notes', () => {
     expect(addToDescription('Shrimp, Garlic', 'Linguine', true)).toBe('Linguine, Shrimp, Garlic');
     expect(addToDescription('  ', ' Walnuts, ')).toBe('Walnuts');
     expect(addToDescription('Basil', ' , ')).toBe('Basil');
+    expect(addToDescription('Basil, garlic.', 'Pine Nuts')).toBe('Basil, garlic, Pine Nuts.');
   });
   it('asks again when the dish is reworded, but not after a one-tap fix', () => {
     const a = dishKey('Pesto', 'Basil'), b = dishKey('Pesto', 'Basil, Pine Nuts');

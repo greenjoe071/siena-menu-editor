@@ -5,6 +5,7 @@ import Link from 'next/link';
 import DraftActions from './DraftActions';
 import PrintPicker from './PrintPicker';
 import ChefCoach, { type CoachStep } from './ChefCoach';
+import AllergenNote from './AllergenNote';
 import LandingHero, { heroImageFor } from './LandingHero';
 import { montserrat, playfair } from '@/lib/fonts';
 import { usePathname } from 'next/navigation';
@@ -12,7 +13,8 @@ import { usePathname } from 'next/navigation';
 // Shared landing page for every menu: view/print/fix the protected current
 // menu, start/continue a draft, and view/print the last 3 past menus.
 // Two-column layout — a numbered nav on the left, the selected section's
-// content on the right, separated by a light divider.
+// content on the right, separated by a light divider. Every menu shows the
+// AllergenNote line (Joe, Dec 2026: on all menus, future ones too).
 
 // A print option other than the plain single "Print" button — e.g. Drinks &
 // Dessert's "print just one sheet/page" choices. `query` is appended verbatim
@@ -66,9 +68,6 @@ export interface MenuLandingProps {
   // Card-style nav + "Work on a New Menu" first, WITHOUT Chef's pop-ups
   // (Happy Hour, Generic). chefCoach implies this.
   cardNav?: boolean;
-  // Friendly line about listing nuts/allergens, under the nav cards (Dec 2026,
-  // Generic first; Joe's wording).
-  allergenNote?: boolean;
 }
 
 function PrintLinks({
@@ -140,7 +139,7 @@ type SectionKey = 'current' | 'new' | 'past';
 export default function MenuLanding({
   menuName, editHref, fixHref, apiBase, previewHref, printHref, currentDate,
   draftExists = false, published = [], printVariants, editOnly = false, plainNav = false, firstUse = false,
-  chefCoach = false, cardNav = false, allergenNote = false,
+  chefCoach = false, cardNav = false,
 }: MenuLandingProps) {
   const cards = chefCoach || cardNav;
   const pathname = usePathname();
@@ -208,11 +207,7 @@ export default function MenuLanding({
                   </span>
                 </button>
               ))}
-              {allergenNote && (
-                <p className="dl-allergen-note">
-                  Please include common allergens, like nuts, in the description. Our guests and servers really appreciate it.
-                </p>
-              )}
+              <AllergenNote />
             </nav>
 
             <div className="dl-divider" />
@@ -249,6 +244,7 @@ export default function MenuLanding({
                   </span>
                 </div>
               )}
+              {editOnly && <AllergenNote />}
             </div>
           )}
 
