@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 //    Active" always goes through — nothing is ever blocked (Joe: people
 //    must always be able to do it their way). Things answered "on purpose"
 //    aren't asked again until they change (the editor tracks that).
+// Every pop-up can be backed out of (✕, click outside, Escape, or Go back).
 // Every pop-up says the work is saved (typing always saves).
 
 export interface Problem {
@@ -100,6 +101,15 @@ export default function ProblemPopup({ problems, request, onConfirm }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.n]);
 
+  // Escape backs out of whichever pop-up is open — nothing prints or changes.
+  const open = !!ask || (auto && problems.length > 0);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { setAsk(null); setAuto(false); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [open]);
+
   if (!mounted) return null;
 
   // ── Print / Make Active: "Is this on purpose?" — or Check Spelling ───────
@@ -108,20 +118,20 @@ export default function ProblemPopup({ problems, request, onConfirm }: {
       .filter((p) => !resolved.has(p.key))
       .sort((a, b) => Number(!!b.serious) - Number(!!a.serious));
     const close = () => setAsk(null);
-    const done = (key: string) => {
-      const next = new Set(resolved).add(key);
-      setResolved(next);
-      // Everything handled from a Print / Make Active pop-up → carry on.
-      if (ask.kind !== 'spell' && ask.items.every((p) => next.has(p.key))) { close(); onConfirm?.(ask.kind, []); }
-    };
+    // Handling the last item never prints / publishes by itself: the pop-up
+    // turns into "All done" and Chef clicks to go ahead (or goes back). That
+    // click also runs with the corrected menu, not the one before the fix.
+    const done = (key: string) => setResolved(new Set(resolved).add(key));
     const spell = ask.kind === 'spell';
-    if (!items.length && !spell) return null;
+    const allDone = !items.length;
     return createPortal(
-      <div className="pp-overlay" role="alertdialog" aria-modal="true" aria-labelledby="pp-title">
+      <div className="pp-overlay" role="alertdialog" aria-modal="true" aria-labelledby="pp-title"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
         <div className="pp-box">
-          <div className="pp-icon" aria-hidden="true">{spell ? (items.length ? '\u{1F4DD}' : '\u2705') : '\u270B'}</div>
+          <button className="pp-close" aria-label="Close" title="Close" onClick={close}>✕</button>
+          <div className="pp-icon" aria-hidden="true">{allDone ? '\u2705' : spell ? '\u{1F4DD}' : '\u270B'}</div>
           <h2 id="pp-title" className="pp-title">
-            {spell ? (items.length ? 'Spelling check' : ask.items.length ? 'All done' : 'No spelling problems found') : 'Is this on purpose?'}
+            {spell ? (items.length ? 'Spelling check' : ask.items.length ? 'All done' : 'No spelling problems found') : allDone ? 'All done' : 'Is this on purpose?'}
           </h2>
           {items.length > 0 && (
             <ul className="pp-list">
@@ -142,6 +152,10 @@ export default function ProblemPopup({ problems, request, onConfirm }: {
           <div className="pp-actions">
             {spell ? (
               <button className="pp-primary" autoFocus onClick={close}>Done</button>
+            ) : allDone ? (
+              <button className="pp-primary" autoFocus onClick={() => { close(); onConfirm?.(ask.kind as 'print' | 'publish', []); }}>
+                {ask.kind === 'print' ? 'Print Menu' : 'Make It Active'}
+              </button>
             ) : (
               <>
                 <button className="pp-primary" autoFocus onClick={() => { close(); flashTarget(items[0].target); }}>Fix It</button>
@@ -151,6 +165,7 @@ export default function ProblemPopup({ problems, request, onConfirm }: {
               </>
             )}
           </div>
+          {!spell && <button className="pp-back" onClick={close}>← Go back without {ask.kind === 'print' ? 'printing' : 'changing the active menu'}</button>}
         </div>
       </div>,
       document.body,
@@ -162,8 +177,10 @@ export default function ProblemPopup({ problems, request, onConfirm }: {
   const one = problems.length === 1;
   const close = () => setAuto(false);
   return createPortal(
-    <div className="pp-overlay" role="alertdialog" aria-modal="true" aria-labelledby="pp-title">
+    <div className="pp-overlay" role="alertdialog" aria-modal="true" aria-labelledby="pp-title"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="pp-box">
+        <button className="pp-close" aria-label="Close" title="Close" onClick={close}>✕</button>
         <div className="pp-icon" aria-hidden="true">✋</div>
         <h2 id="pp-title" className="pp-title">
           {one ? problems[0].title : `${problems.length} things won’t fit on the menu`}
