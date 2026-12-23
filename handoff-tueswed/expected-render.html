@@ -41,6 +41,10 @@ body{font-family:'Montserrat',sans-serif;color:#111;background:#fff;-webkit-prin
 .weekly-day{font-weight:700;font-size:8.5pt;letter-spacing:.22em;text-transform:uppercase;color:#b8821e;margin-bottom:5pt}
 .weekly-headline{font-family:'Playfair Display',serif;font-style:italic;font-weight:700;font-size:13pt;color:#111;line-height:1.15;margin-bottom:4pt}
 .weekly-detail{font-size:9.5pt;color:#4a3a26;line-height:1.4;text-wrap:pretty}
+/* Raw / undercooked: * after the dish name + one note at the bottom (render.js adds both). */
+.raw-star{position:absolute;margin-left:1.5pt}
+.special .dish-name span:has(.raw-star) + .price{margin-left:1.1em}
+.raw-note{margin:12pt .45in 0;text-align:center;font-size:8.5pt;line-height:1.35;color:#555;text-wrap:balance}
 /* -- "THROUGHOUT THE WEEK" SWITCHED OFF (Dec 2026) --
    render.js adds .no-weekly; src/lib/fill-page.ts sets --g (0 = normal size,
    1 = full growth) to the largest value that still fits the sheet. */

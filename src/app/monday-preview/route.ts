@@ -10,22 +10,38 @@ const HANDOFF = join(process.cwd(), 'handoff-monday');
 
 export async function GET(request: Request) {
   const src = new URL(request.url).searchParams.get('src');
-  const [data, renderSrc] = await Promise.all([
+  const [data, renderSrc, templateSrc] = await Promise.all([
     readMenuBySrc(src),
     readFile(join(HANDOFF, 'render.js'), 'utf8'),
+    readFile(join(HANDOFF, 'template.html'), 'utf8'),
   ]);
 
   let html = await renderMondayMenu(data);
 
+  // Keep the sheet at full width when the preview pane is narrower than it
+  // (preview only - print is untouched).
+  html = html.replace('</head>', '<style>@media screen{.page{flex-shrink:0}}</style></head>');
+
   // Inject render.js + postMessage listener so the editor can push updated
-  // JSON directly into the iframe without a full reload.
+  // JSON directly into the iframe without a full reload. Each update renders a
+  // fresh copy of the template: render.js removes the add-on line when it's
+  // off, and only a fresh copy can bring it back.
+  const safeTemplate = JSON.stringify(templateSrc).replace(/<\/script/gi, '<\\/script');
   const liveScript = `<script>
+var _tpl = ${safeTemplate};
 ${renderSrc}
 ${FILL_PAGE_JS}
 document.fonts.ready.then(function() { SienaFillPage.fill(); });
 window.addEventListener('message', function(e) {
   if (e.data && e.data.type === 'SIENA_MONDAY_UPDATE') {
-    try { (window.SienaMondayRender || SienaMondayRender).render(document, e.data.payload); SienaFillPage.fill(); } catch(_) {}
+    try {
+      var fresh = (new DOMParser()).parseFromString(_tpl, 'text/html');
+      (window.SienaMondayRender || SienaMondayRender).render(fresh, e.data.payload);
+      var y = window.scrollY;
+      document.body.innerHTML = fresh.body.innerHTML;
+      SienaFillPage.fill();
+      window.scrollTo(0, y);
+    } catch(_) {}
   }
 });
 </script>`;

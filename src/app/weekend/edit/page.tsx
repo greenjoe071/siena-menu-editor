@@ -2,14 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import WeeklySwitch from '@/components/WeeklySwitch';
-import ProblemPopup, { useReveal, type Problem, type PopupRequest } from '@/components/ProblemPopup';
+import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
+import ProblemPopup, { type Problem, type PopupRequest } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck, tooLongCheck } from '@/lib/menu-checks';
 import { publishErrorMessage } from '@/lib/publish-error';
-import { playfair } from '@/lib/fonts';
 import {
   DragDropContext,
   Droppable,
@@ -65,33 +64,9 @@ type SectionId = 'starters' | 'entrees';
 // This editor runs two menus with the same design and separate saved data:
 // Weekend Specials (/weekend) and Generic Chef's Specials (/chefspecials).
 const MENUS = {
-  weekend:      { heading: 'Weekend Specials',              dishesLabel: 'This week\u2019s dishes', bigSections: false },
-  chefspecials: { heading: 'Generic Chef\u2019s Specials', dishesLabel: 'Dishes',                  bigSections: true },
+  weekend:      { heading: 'Weekend Specials' },
+  chefspecials: { heading: 'Generic Chef\u2019s Specials' },
 } as const;
-
-// Must match RAW_WARNING in handoff-weekend/render.js.
-const RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
-
-// Baretto-style editor (Dec 2026): big section titles that start closed, plus
-// the * and Up/Down buttons on each dish. Switched on per menu by `bigSections`.
-const BigSections = createContext(false);
-
-function BigHead({ title, count, open, onToggle, disabled, children }: {
-  title: string; count?: string; open: boolean; onToggle: () => void; disabled?: boolean; children?: ReactNode;
-}) {
-  return (
-    <div className={`big-head ${disabled ? 'is-off' : ''}`} onClick={disabled ? undefined : onToggle}>
-      <button type="button" className={`big-head-title ${playfair.className}`} aria-expanded={open} disabled={disabled}>{title}</button>
-      {count && <span className="big-head-count">{count}</span>}
-      {children}
-      <span className="big-head-sign" aria-hidden="true">{disabled ? '' : open ? '\u2212' : '+'}</span>
-    </div>
-  );
-}
-
-function ShowOnMenu({ on, onChange }: { on: boolean; onChange: () => void }) {
-  return <label className="big-show" onClick={e => e.stopPropagation()}><input type="checkbox" checked={on} onChange={onChange} />Show on menu</label>;
-}
 
 // ── Char limits (must match BUILD-SPEC.md and weekend-schema.ts) ──────────
 // Horizontal one-line fields: hard caps (turn red + block save when exceeded).
@@ -107,7 +82,7 @@ const L = {
   weeklyHeadline:  26,
   weeklyDetail:   110,
   policyLine:     120,
-  rawWarning:     240,
+  rawWarning:     RAW_WARNING_MAX,
 } as const;
 
 // ── Price helpers ─────────────────────────────────────────────────────────
@@ -257,7 +232,6 @@ function DishCard({
   onRemove: (sectionId: SectionId, index: number) => void;
   onMove: (listId: string, index: number, by: number) => void;
 }) {
-  const big = useContext(BigSections);
   function set(field: keyof WeekendDish, value: string) {
     onChange(sectionId, index, { ...dish, [field]: value });
   }
@@ -316,19 +290,10 @@ function DishCard({
               </div>
               <textarea rows={2} value={dish.desc} onChange={e => set('desc', e.target.value)} placeholder="Ingredients and preparation" />
             </div>
-            {big && (
-              <div className="dish-acts">
-                <button
-                  type="button"
-                  className="dish-act dish-act--raw"
-                  aria-pressed={!!dish.raw}
-                  title="Prints a * after the dish name, and the raw-food note at the bottom of the menu"
-                  onClick={() => onChange(sectionId, index, { ...dish, raw: !dish.raw })}
-                >* Raw / undercooked</button>
-                <button type="button" className="dish-act" disabled={index === 0} onClick={() => onMove(sectionId, index, -1)}>Up</button>
-                <button type="button" className="dish-act" disabled={index === count - 1} onClick={() => onMove(sectionId, index, 1)}>Down</button>
-              </div>
-            )}
+            <DishActs
+              raw={dish.raw} onRaw={raw => onChange(sectionId, index, { ...dish, raw })}
+              index={index} count={count} onMove={by => onMove(sectionId, index, by)}
+            />
           </div>
         </div>
       )}
@@ -339,77 +304,58 @@ function DishCard({
 // ── Section block ─────────────────────────────────────────────────────────
 
 function SectionBlock({
-  sectionId, section, label, defaultOpen, variant, onChange, onDishChange, onAddDish, onRemoveDish, onMove,
+  sectionId, section, label, onChange, onDishChange, onAddDish, onRemoveDish, onMove,
 }: {
   sectionId: SectionId;
   section: WeekendSection;
   label: string;
-  defaultOpen: boolean;
-  variant: 'starters' | 'entrees';
   onChange: (id: SectionId, updated: WeekendSection) => void;
   onDishChange: (id: SectionId, index: number, updated: WeekendDish) => void;
   onAddDish: (id: SectionId) => void;
   onRemoveDish: (id: SectionId, index: number) => void;
   onMove: (listId: string, index: number, by: number) => void;
 }) {
-  const big = useContext(BigSections);
-  const [open, setOpen] = useState(defaultOpen && !big);
   const canAdd    = section.items.length < 4;
   const canRemove = section.items.length > 1;
-  const revealRef = useReveal(() => setOpen(true));
 
   return (
-    <div className={`section-block section-block--${variant}`} ref={revealRef} data-reveal data-problem={`section-${sectionId}`}>
-      {big ? (
-        <BigHead title={section.title || label} open={open} onToggle={() => setOpen(o => !o)}
-          count={`${section.items.length} dish${section.items.length !== 1 ? 'es' : ''}`} />
-      ) : (
-      <div className={`section-block-header section-block-header--${variant}`} onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">{label} — {section.title}</span>
-        <span className="section-count">{section.items.length} dish{section.items.length !== 1 ? 'es' : ''}</span>
-      </div>
-      )}
-
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">
-          <div className="dish-field-row" style={{ marginBottom: '12px' }}>
-            <div className="field-group" style={{ marginBottom: 0 }}>
-              <div className="field-label-row">
-                <label>Section title</label>
-                <CharCount value={section.title} max={L.sectionTitle} />
-              </div>
-              <input value={section.title} onChange={e => onChange(sectionId, { ...section, title: e.target.value })} />
-            </div>
-          </div>
-
-          <Droppable droppableId={sectionId} type="dish">
-            {(provided) => (
-              <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
-                {section.items.map((dish, i) => (
-                  <DishCard
-                    key={dish.id}
-                    dish={dish}
-                    index={i}
-                    count={section.items.length}
-                    sectionId={sectionId}
-                    canRemove={canRemove}
-                    onChange={onDishChange}
-                    onRemove={onRemoveDish}
-                    onMove={onMove}
-                  />
-                ))}
-                {provided.placeholder}
-              </div>
-            )}
-          </Droppable>
-
-          <button className="btn-add-dish" disabled={!canAdd} onClick={() => onAddDish(sectionId)}>
-            {canAdd ? (big ? '+ Add a dish' : `+ Add ${label.toLowerCase()}`) : 'Max 4 dishes reached'}
-          </button>
+    <BigSection
+      title={section.title || label} problem={`section-${sectionId}`}
+      count={`${section.items.length} dish${section.items.length !== 1 ? 'es' : ''}`}
+    >
+      <div className="field-group" style={{ marginBottom: '12px' }}>
+        <div className="field-label-row">
+          <label>Section title</label>
+          <CharCount value={section.title} max={L.sectionTitle} />
         </div>
+        <input value={section.title} onChange={e => onChange(sectionId, { ...section, title: e.target.value })} />
       </div>
-    </div>
+
+      <Droppable droppableId={sectionId} type="dish">
+        {(provided) => (
+          <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
+            {section.items.map((dish, i) => (
+              <DishCard
+                key={dish.id}
+                dish={dish}
+                index={i}
+                count={section.items.length}
+                sectionId={sectionId}
+                canRemove={canRemove}
+                onChange={onDishChange}
+                onRemove={onRemoveDish}
+                onMove={onMove}
+              />
+            ))}
+            {provided.placeholder}
+          </div>
+        )}
+      </Droppable>
+
+      <button className="btn-add-dish" disabled={!canAdd} onClick={() => onAddDish(sectionId)}>
+        {canAdd ? '+ Add a dish' : 'Max 4 dishes reached'}
+      </button>
+    </BigSection>
   );
 }
 
@@ -422,7 +368,6 @@ function WeeklyRowItem({ row, index, count, onChange, onMove }: {
   onChange: (index: number, updated: WeeklyRow) => void;
   onMove: (index: number, by: number) => void;
 }) {
-  const big = useContext(BigSections);
   function set(field: keyof WeeklyRow, value: string) {
     onChange(index, { ...row, [field]: value });
   }
@@ -470,12 +415,7 @@ function WeeklyRowItem({ row, index, count, onChange, onMove }: {
               </div>
               <textarea rows={2} value={row.detail} onChange={e => set('detail', e.target.value)} placeholder="Description of the special" />
             </div>
-            {big && (
-              <div className="dish-acts">
-                <button type="button" className="dish-act" disabled={index === 0} onClick={() => onMove(index, -1)}>Up</button>
-                <button type="button" className="dish-act" disabled={index === count - 1} onClick={() => onMove(index, 1)}>Down</button>
-              </div>
-            )}
+            <DishActs index={index} count={count} onMove={by => onMove(index, by)} />
           </div>
         </div>
       )}
@@ -491,43 +431,22 @@ function WeeklyBlock({ weekly, onToggle, onRowChange, onMove }: {
   onRowChange: (index: number, updated: WeeklyRow) => void;
   onMove: (listId: string, index: number, by: number) => void;
 }) {
-  const big = useContext(BigSections);
-  const [open, setOpen] = useState(false);
-  const on = weekly.enabled !== false;
-
-  const revealRef = useReveal(() => setOpen(true));
-
   return (
-    <>
-    {!big && <WeeklySwitch on={on} onChange={onToggle} />}
-    <div className="section-block" ref={revealRef} data-reveal style={on || big ? undefined : { display: 'none' }}>
-      {big ? (
-        <BigHead title="Throughout the Week" open={open && on} disabled={!on} onToggle={() => setOpen(o => !o)}>
-          <ShowOnMenu on={on} onChange={() => onToggle(!on)} />
-        </BigHead>
-      ) : (
-      <div className="section-block-header" onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">Throughout the Week</span>
-        <span className="section-count">4 promos — rarely changes</span>
-      </div>
-      )}
-      <div className={`collapsible-content ${open && on ? 'open' : ''}`}>
-        <div className="section-body">
-          <Droppable droppableId="weekly-rows" type="weekly-row">
-            {(provided) => (
-              <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
-                {weekly.rows.map((row, i) => (
-                  <WeeklyRowItem key={row.id} row={row} index={i} count={weekly.rows.length} onChange={onRowChange} onMove={(n, by) => onMove('weekly-rows', n, by)} />
-                ))}
-                {provided.placeholder}
-              </div>
-            )}
-          </Droppable>
-        </div>
-      </div>
-    </div>
-    </>
+    <BigSection title="Throughout the Week" show={weekly.enabled !== false} onShow={onToggle}>
+      <Droppable droppableId="weekly-rows" type="weekly-row">
+        {(provided) => (
+          <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
+            {weekly.rows.map((row, i) => (
+              <WeeklyRowItem
+                key={row.id} row={row} index={i} count={weekly.rows.length}
+                onChange={onRowChange} onMove={(n, by) => onMove('weekly-rows', n, by)}
+              />
+            ))}
+            {provided.placeholder}
+          </div>
+        )}
+      </Droppable>
+    </BigSection>
   );
 }
 
@@ -539,115 +458,59 @@ function DessertBlock({ dessert, onChange }: {
   dessert: WeekendDessert | null | undefined;
   onChange: (d: WeekendDessert | null) => void;
 }) {
-  const big = useContext(BigSections);
-  const [open, setOpen] = useState(!!dessert && !big);
-  const active = !!dessert;
   // Hiding the dessert keeps its wording while the editor is open.
   const kept = useRef(dessert);
   if (dessert) kept.current = dessert;
-
-  function toggle() {
-    if (active) {
-      onChange(null);
-      setOpen(false);
-    } else {
-      onChange({ ...(kept.current ?? DEFAULT_DESSERT) });
-      setOpen(true);
-    }
-  }
 
   function set(field: keyof WeekendDessert, value: string) {
     if (!dessert) return;
     onChange({ ...dessert, [field]: value });
   }
 
-  const revealRef = useReveal(() => { if (active) setOpen(true); });
-
   return (
-    <div className="section-block" ref={revealRef} data-reveal data-problem="dessert">
-      {big ? (
-        <BigHead title={dessert?.title || 'Dolci'} open={open && active} disabled={!active} onToggle={() => setOpen(o => !o)}>
-          <ShowOnMenu on={active} onChange={toggle} />
-        </BigHead>
-      ) : (
-      <div className="section-block-header" onClick={() => active && setOpen(o => !o)} style={{ cursor: active ? 'pointer' : 'default' }}>
-        {active && <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>}
-        {!active && <span className="section-toggle" style={{ opacity: 0.3 }}>▶</span>}
-        <span className="section-title-label">Dessert — {active ? (dessert?.title || 'Dolci') : 'hidden'}</span>
-        <label className="dessert-toggle-label" onClick={e => e.stopPropagation()}>
-          <input type="checkbox" checked={active} onChange={toggle} />
-          {' '}Show on menu
-        </label>
-      </div>
-      )}
-
-      {active && (
-        <div className={`collapsible-content ${open ? 'open' : ''}`}>
-          <div className="section-body">
-            <div className="dish-row">
-              <div className="dish-fields">
-                <div className="dish-field-row" style={{ marginBottom: '10px' }}>
-                  <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
-                    <div className="field-label-row">
-                      <label>Section title</label>
-                      <CharCount value={dessert!.title} max={L.sectionTitle} />
-                    </div>
-                    <input value={dessert!.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Dolci" />
-                  </div>
+    <BigSection
+      title={(dessert ?? kept.current)?.title || 'Dolci'} problem="dessert" openOnShow
+      show={!!dessert} onShow={on => onChange(on ? { ...(kept.current ?? DEFAULT_DESSERT) } : null)}
+    >
+      {dessert && (
+        <div className="dish-row">
+          <div className="dish-fields">
+            <div className="dish-field-row" style={{ marginBottom: '10px' }}>
+              <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Section title</label>
+                  <CharCount value={dessert.title} max={L.sectionTitle} />
                 </div>
-                <div className="field-group">
-                  <div className="field-label-row">
-                    <label>Dish name</label>
-                    <CharCount value={dessert!.name} max={L.dishName} />
-                  </div>
-                  <input value={dessert!.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Torta della Nonna" />
-                </div>
-                <div className="dish-field-row" style={{ alignItems: 'flex-end' }}>
-                  <div className="field-group" style={{ width: '120px', flexShrink: 0, marginBottom: 0 }}>
-                    <div className="field-label-row">
-                      <label>Price</label>
-                      <CharCount value={stripDollar(dessert!.price)} max={L.dishPrice} />
-                    </div>
-                    <PriceInput value={dessert!.price} onChange={v => set('price', v)} />
-                  </div>
-                </div>
-                <div className="field-group" style={{ marginBottom: 0, marginTop: '10px' }}>
-                  <div className="field-label-row">
-                    <label>Description</label>
-                    <CharCount value={dessert!.desc} max={L.dishDesc} />
-                  </div>
-                  <textarea rows={2} value={dessert!.desc} onChange={e => set('desc', e.target.value)} placeholder="e.g. Custard cream and pine nut tart, lemon zest, powdered sugar." />
-                </div>
+                <input value={dessert.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Dolci" />
               </div>
+            </div>
+            <div className="field-group">
+              <div className="field-label-row">
+                <label>Dish name</label>
+                <CharCount value={dessert.name} max={L.dishName} />
+              </div>
+              <input value={dessert.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Torta della Nonna" />
+            </div>
+            <div className="dish-field-row" style={{ alignItems: 'flex-end' }}>
+              <div className="field-group" style={{ width: '120px', flexShrink: 0, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Price</label>
+                  <CharCount value={stripDollar(dessert.price)} max={L.dishPrice} />
+                </div>
+                <PriceInput value={dessert.price} onChange={v => set('price', v)} />
+              </div>
+            </div>
+            <div className="field-group" style={{ marginBottom: 0, marginTop: '10px' }}>
+              <div className="field-label-row">
+                <label>Description</label>
+                <CharCount value={dessert.desc} max={L.dishDesc} />
+              </div>
+              <textarea rows={2} value={dessert.desc} onChange={e => set('desc', e.target.value)} placeholder="e.g. Custard cream and pine nut tart, lemon zest, powdered sugar." />
             </div>
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-// ── Footer block ──────────────────────────────────────────────────────────
-
-function FooterBlock({ children }: { children: ReactNode }) {
-  const big = useContext(BigSections);
-  const [open, setOpen] = useState(false);
-  const revealRef = useReveal(() => setOpen(true));
-  if (!big) {
-    return (
-      <div className="page-group" data-problem="footer">
-        <div className="page-group-label">Footer</div>
-        {children}
-      </div>
-    );
-  }
-  return (
-    <div className="section-block" ref={revealRef} data-reveal data-problem="footer">
-      <BigHead title="Fine Print" open={open} onToggle={() => setOpen(o => !o)} />
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">{children}</div>
-      </div>
-    </div>
+    </BigSection>
   );
 }
 
@@ -796,16 +659,9 @@ export default function WeekendEditorPage() {
   function handleMove(listId: string, index: number, by: number) {
     setMenu(m => {
       if (!m) return m;
-      const swap = <T,>(list: T[]): T[] => {
-        const to = index + by;
-        if (to < 0 || to >= list.length) return list;
-        const next = [...list];
-        [next[index], next[to]] = [next[to], next[index]];
-        return next;
-      };
-      if (listId === 'weekly-rows') return { ...m, weekly: { ...m.weekly, rows: swap(m.weekly.rows) } };
+      if (listId === 'weekly-rows') return { ...m, weekly: { ...m.weekly, rows: moveItem(m.weekly.rows, index, by) } };
       const sid = listId as SectionId;
-      return { ...m, sections: { ...m.sections, [sid]: { ...m.sections[sid], items: swap(m.sections[sid].items) } } };
+      return { ...m, sections: { ...m.sections, [sid]: { ...m.sections[sid], items: moveItem(m.sections[sid].items, index, by) } } };
     });
   }
 
@@ -881,7 +737,6 @@ export default function WeekendEditorPage() {
     saveStatus === 'error'  ? 'save-status error'  : 'save-status';
 
   return (
-    <BigSections.Provider value={M.bigSections}>
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
@@ -903,44 +758,30 @@ export default function WeekendEditorPage() {
               ✏️ You&rsquo;re editing the <strong>active menu</strong>. Every change saves right away — there&rsquo;s no draft and no publish step.
             </div>
           )}
-          <div className={`editor-scroll chef-mode ${M.bigSections ? 'big-sections' : ''}`}>
+          <div className="editor-scroll chef-mode big-sections">
 
             <div className="weekend-instructions" style={{ margin: '12px 0 8px' }}>
               <p>Up to <strong>4 starters</strong> and <strong>4 entrees</strong>. If you need more than that, <strong>call Joe right away.</strong></p>
             </div>
 
-            <div className="page-group">
-              {!M.bigSections && <div className="page-group-label">{M.dishesLabel}</div>}
-              <SectionBlock
-                sectionId="starters" section={menu.sections.starters}
-                label="Starters" defaultOpen={true} variant="starters"
-                onChange={handleSectionChange} onDishChange={handleDishChange}
-                onAddDish={handleAddDish} onRemoveDish={handleRemoveDish} onMove={handleMove}
-              />
-              <SectionBlock
-                sectionId="entrees" section={menu.sections.entrees}
-                label="Entrees" defaultOpen={true} variant="entrees"
-                onChange={handleSectionChange} onDishChange={handleDishChange}
-                onAddDish={handleAddDish} onRemoveDish={handleRemoveDish} onMove={handleMove}
-              />
-            </div>
-
-            <div className="page-group">
-              {!M.bigSections && <div className="page-group-label">Dessert (optional)</div>}
-              <DessertBlock dessert={menu.dessert} onChange={handleDessertChange} />
-            </div>
-
-            <div className="page-group">
-              {!M.bigSections && <div className="page-group-label">Throughout the week</div>}
-              <WeeklyBlock
-                weekly={menu.weekly}
-                onToggle={on => setMenu(m => m && { ...m, weekly: { ...m.weekly, enabled: on } })}
-                onRowChange={handleWeeklyRowChange}
-                onMove={handleMove}
-              />
-            </div>
-
-            <FooterBlock>
+            <SectionBlock
+              sectionId="starters" section={menu.sections.starters} label="Starters"
+              onChange={handleSectionChange} onDishChange={handleDishChange}
+              onAddDish={handleAddDish} onRemoveDish={handleRemoveDish} onMove={handleMove}
+            />
+            <SectionBlock
+              sectionId="entrees" section={menu.sections.entrees} label="Entrees"
+              onChange={handleSectionChange} onDishChange={handleDishChange}
+              onAddDish={handleAddDish} onRemoveDish={handleRemoveDish} onMove={handleMove}
+            />
+            <DessertBlock dessert={menu.dessert} onChange={handleDessertChange} />
+            <WeeklyBlock
+              weekly={menu.weekly}
+              onToggle={on => setMenu(m => m && { ...m, weekly: { ...m.weekly, enabled: on } })}
+              onRowChange={handleWeeklyRowChange}
+              onMove={handleMove}
+            />
+            <BigSection title="Fine Print" problem="footer">
               <div className="field-group">
                 <div className="field-label-row">
                   <label>Policy line (HTML: &lt;strong&gt; allowed)</label>
@@ -952,24 +793,8 @@ export default function WeekendEditorPage() {
                   onChange={e => setMenu(m => m && { ...m, policy_line: e.target.value })}
                 />
               </div>
-              {M.bigSections && (
-                <div className="field-group" style={{ marginBottom: 0 }}>
-                  <div className="field-label-row">
-                    <label>Raw-food note</label>
-                    <CharCount value={menu.raw_warning ?? RAW_WARNING} max={L.rawWarning} />
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={menu.raw_warning ?? RAW_WARNING}
-                    placeholder={RAW_WARNING}
-                    onChange={e => setMenu(m => m && { ...m, raw_warning: e.target.value })}
-                  />
-                  <p className="big-note" style={{ margin: '6px 0 0' }}>
-                    Prints by itself when a dish is marked * Raw / undercooked. If you leave it blank, the standard wording prints.
-                  </p>
-                </div>
-              )}
-            </FooterBlock>
+              <RawNoteField value={menu.raw_warning} onChange={v => setMenu(m => m && { ...m, raw_warning: v })} />
+            </BigSection>
 
           </div>{/* end editor-scroll */}
 
@@ -1023,6 +848,5 @@ export default function WeekendEditorPage() {
 
       </div>
     </DragDropContext>
-    </BigSections.Provider>
   );
 }

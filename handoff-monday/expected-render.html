@@ -327,6 +327,16 @@ body {
   color: #555;
 }
 .footnote strong { color: #111; font-weight: 700; }
+/* Raw / undercooked: * after the dish name + this note (render.js adds both). */
+.raw-star { margin-left: 1.5pt; }
+.footnote.raw-note { margin-top: 5pt; font-size: 8.5pt; letter-spacing: 0.01em; line-height: 1.35; text-wrap: balance; }
+/* The note needs about 28pt: tuck the top in a little so the rest still fits. */
+.page:has(.raw-note):not(.no-weekly) .hero { padding-bottom: 10pt; }
+.page:has(.raw-note):not(.no-weekly) .hero .price-row { margin-top: 6pt; }
+.page:has(.raw-note):not(.no-weekly) .hero .price { font-size: 78pt; }
+.page:has(.raw-note):not(.no-weekly) .course-block { padding-top: 11pt; }
+.page:has(.raw-note):not(.no-weekly) .weekly-wrap { padding-top: 11pt; }
+.page:has(.raw-note):not(.no-weekly) .footnotes { margin-top: 8pt; }
 
 /* -- "THROUGHOUT THE WEEK" SWITCHED OFF (Dec 2026) --
    render.js adds .no-weekly; src/lib/fill-page.ts sets --g (0 = normal size,

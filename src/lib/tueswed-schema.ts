@@ -16,6 +16,7 @@ export const TUESWED_CHAR_LIMITS = {
   weeklyDay:      20,
   weeklyHeadline: 40,
   weeklyDetail:   140,
+  rawWarning:     240,
 } as const;
 const L = TUESWED_CHAR_LIMITS;
 
@@ -28,6 +29,7 @@ const TuewedCourseSchema = z.object({
   id:    z.enum(['course-1', 'course-2', 'course-3']),
   title: z.string().max(L.courseTitle),
   desc:  z.string().max(L.courseDesc),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 // ── Add-on ────────────────────────────────────────────────────────────────
@@ -43,6 +45,7 @@ const TuewedSpecialSchema = z.object({
   title: z.string().max(L.specialTitle),
   price: z.string().max(L.specialPrice),
   desc:  z.string().max(L.specialDesc),
+  raw:   z.boolean().optional(),
 });
 
 const TuewedWeeklySchema = z.object({
@@ -65,6 +68,7 @@ export const TuewedMenuSchema = z.object({
   weekly:      z.tuple([TuewedWeeklySchema, TuewedWeeklySchema, TuewedWeeklySchema, TuewedWeeklySchema]).optional(),
   weekly_enabled: z.boolean().optional(),   // false = weekly cells off (missing = on)
   policy_line: z.string().max(L.policyLine).optional(),
+  raw_warning: z.string().max(L.rawWarning).optional(),   // blank/missing = standard wording
 });
 
 export type TuewedMenuData = z.infer<typeof TuewedMenuSchema>;

@@ -19,6 +19,7 @@ export const MONDAY_CHAR_LIMITS = {
   weeklyHeadline:   26,
   weeklyDetail:    110,
   policyLine:      120,
+  rawWarning:      240,
 } as const;
 
 // ── Dish ──────────────────────────────────────────────────────────────────
@@ -27,6 +28,7 @@ const MondayDishSchema = z.object({
   name:  z.string().min(1, 'Dish name is required').max(MONDAY_CHAR_LIMITS.dishName),
   desc:  z.string().min(1, 'Description is required').max(MONDAY_CHAR_LIMITS.dishDesc),
   price: z.string().max(MONDAY_CHAR_LIMITS.dishPrice).optional().default(''),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 // ── Course section ────────────────────────────────────────────────────────
@@ -75,6 +77,7 @@ export const MondayMenuSchema = z.object({
     rows: z.array(WeeklyRowSchema),
   }),
   policy_line: z.string().min(1).max(MONDAY_CHAR_LIMITS.policyLine),
+  raw_warning: z.string().max(MONDAY_CHAR_LIMITS.rawWarning).optional(),   // blank/missing = standard wording
 }).superRefine((data, ctx) => {
   if (data.sections['course-1'].items.length !== 2) {
     ctx.addIssue({ code: 'custom', path: ['sections', 'course-1', 'items'], message: 'Course 1 must have exactly 2 items' });

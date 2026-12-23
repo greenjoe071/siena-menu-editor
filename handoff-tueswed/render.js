@@ -41,6 +41,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  // Same wording as the Dinner menu. Prints only when a dish has raw: true.
+  const RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
+
   function isFilled(v) {
     return v != null && String(v).trim() !== '';
   }
@@ -55,6 +58,31 @@
     if (el) el.remove();
   }
 
+  // Raw / undercooked: * right after the dish name (it takes no width, so the
+  // name stays centered).
+  function addStar(doc, textId, item) {
+    if (!item || !item.raw || !isFilled(item.title) || /\*\s*$/.test(item.title)) return false;
+    const el = doc.querySelector('[data-text-id="' + textId + '"]');
+    if (!el) return false;
+    el.textContent = String(item.title).trim();
+    const star = doc.createElement('span');
+    star.className = 'raw-star';
+    star.textContent = '*';
+    el.appendChild(star);
+    return true;
+  }
+
+  function renderRawNote(doc, data) {
+    const items = [data.special].concat(data.courses || []);
+    if (!items.some((d) => d && d.raw && isFilled(d.title))) return;
+    const page = doc.querySelector('.page');
+    if (!page || page.querySelector('.raw-note')) return;
+    const note = doc.createElement('div');
+    note.className = 'raw-note';
+    note.textContent = isFilled(data.raw_warning) ? data.raw_warning.trim() : RAW_WARNING;
+    page.appendChild(note);
+  }
+
   function renderSpecial(doc, s) {
     if (!s) return;
     if (isFilled(s.label)) setText(doc, 'special-label', s.label);
@@ -62,12 +90,14 @@
     if (isFilled(s.price)) setText(doc, 'special-price', s.price);
     if (isFilled(s.desc)) setText(doc, 'special-desc', s.desc);
     else removeSlot(doc, 'special-desc');
+    addStar(doc, 'special-title', s);
   }
 
   function renderCourse(doc, course) {
     if (!course || !course.id) return;
     setText(doc, course.id + '-title', isFilled(course.title) ? course.title : '');
     setText(doc, course.id + '-desc', isFilled(course.desc) ? course.desc : '');
+    addStar(doc, course.id + '-title', course);
   }
 
   function renderAddon(doc, addon) {
@@ -109,6 +139,7 @@
     const page = doc.querySelector('.page');
     if (page && data.weekly_enabled === false) page.classList.add('no-weekly');
     else if (page) page.classList.remove('no-weekly');
+    renderRawNote(doc, data);
   }
 
   return { render };

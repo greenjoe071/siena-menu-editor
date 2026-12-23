@@ -5,9 +5,9 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import WeeklySwitch from '@/components/WeeklySwitch';
+import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
 import ProblemPopup, { type Problem, type PopupRequest } from '@/components/ProblemPopup';
-import { listChecks, duplicateChecks } from '@/lib/menu-checks';
+import { listChecks, duplicateChecks, tooLongCheck } from '@/lib/menu-checks';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { TUESWED_CHAR_LIMITS as L, TUESWED_DEFAULT_WEEKLY } from '@/lib/tueswed-schema';
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd';
@@ -18,6 +18,7 @@ interface TuewedCourse {
   id: 'course-1' | 'course-2' | 'course-3';
   title: string;
   desc: string;
+  raw?: boolean;   // raw / undercooked: * after the name + the note at the bottom
 }
 
 interface TuewedAddon {
@@ -32,6 +33,7 @@ interface TuewedSpecial {
   title: string;
   price: string;
   desc: string;
+  raw?: boolean;
 }
 
 interface TuewedWeekly {
@@ -48,6 +50,7 @@ interface TuewedMenuData {
   addon?: TuewedAddon;
   weekly?: [TuewedWeekly, TuewedWeekly, TuewedWeekly, TuewedWeekly];   // v3 only
   weekly_enabled?: boolean;          // false = weekly cells off (missing = on)
+  raw_warning?: string;              // blank/missing = the standard wording
   policy_line?: string;              // v2 only prints it; kept in the data either way
 }
 
@@ -188,6 +191,7 @@ function tueswedChecks(m: TuewedMenuData): Problem[] {
       title: 'The add-on has no name.', body: 'Without a name, the add-on won\u2019t print at all.' });
   }
   if (m.weekly && m.weekly_enabled !== false) out.push(...listChecks(m.weekly.map((w) => ({ id: w.id, name: w.headline, desc: w.detail, prices: [], target: 'weekly' })), 'the weekly specials', 'weekly'));
+  out.push(...tooLongCheck(m.raw_warning ?? '', RAW_WARNING_MAX, 'The raw-food note', 'raw-warning', 'footer'));
   out.push(...duplicateChecks(names));
   return out;
 }
@@ -197,16 +201,18 @@ function tueswedChecks(m: TuewedMenuData): Problem[] {
 const ROMAN = ['I', 'II', 'III'] as const;
 const COURSE_LABELS = ['First Course', 'Second Course', 'Third Course'] as const;
 
-function CourseCard({ course, index, onChange }: {
+function CourseCard({ course, index, canMarkRaw, onChange, onMove }: {
   course: TuewedCourse;
   index: number;
+  canMarkRaw: boolean;   // the older (v2) design has no * or note
   onChange: (index: number, updated: TuewedCourse) => void;
+  onMove: (index: number, by: number) => void;
 }) {
   return (
     <div className="dish-row" data-problem={course.id}>
       <div className="dish-row-header">
         <span className="dish-name-preview">
-          {ROMAN[index]} — {COURSE_LABELS[index]}
+          {ROMAN[index]} — {COURSE_LABELS[index]}{course.raw ? ' *' : ''}
         </span>
       </div>
       <div className="dish-fields">
@@ -237,6 +243,10 @@ function CourseCard({ course, index, onChange }: {
             placeholder="Ingredients and preparation"
           />
         </div>
+        <DishActs
+          raw={course.raw} onRaw={canMarkRaw ? raw => onChange(index, { ...course, raw }) : undefined}
+          index={index} count={3} onMove={by => onMove(index, by)}
+        />
       </div>
     </div>
   );
@@ -244,9 +254,10 @@ function CourseCard({ course, index, onChange }: {
 
 // ── Weekly row (same look and tools as Monday / Weekend) ──────────────────
 
-function WeeklyRowItem({ row, index, onChange }: {
+function WeeklyRowItem({ row, index, onChange, onMove }: {
   row: TuewedWeekly;
   index: number;
+  onMove: (index: number, by: number) => void;
   onChange: (index: number, field: 'day' | 'headline' | 'detail', value: string) => void;
 }) {
   return (
@@ -292,6 +303,7 @@ function WeeklyRowItem({ row, index, onChange }: {
               </div>
               <textarea rows={2} value={row.detail} onChange={e => onChange(index, 'detail', e.target.value)} />
             </div>
+            <DishActs index={index} count={4} onMove={by => onMove(index, by)} />
           </div>
         </div>
       )}
@@ -419,15 +431,32 @@ export default function TuewedEditorPage() {
     });
   }
 
+  // Up / Down: I, II and III are fixed spots on the page, so the dishes trade
+  // places between them.
+  function handleCourseMove(index: number, by: number) {
+    setMenu(m => {
+      if (!m) return m;
+      const moved = moveItem<TuewedCourse>(m.courses, index, by);
+      return { ...m, courses: moved.map((c, i) => ({ ...c, id: m.courses[i].id })) as TuewedMenuData['courses'] };
+    });
+  }
+
+  function handleWeeklyMove(index: number, by: number) {
+    setMenu(m => m && m.weekly ? { ...m, weekly: moveItem<TuewedWeekly>(m.weekly, index, by) as TuewedMenuData['weekly'] } : m);
+  }
+
+  // Hiding the add-on keeps its wording while the editor is open.
+  const keptAddon = useRef<TuewedAddon | undefined>(undefined);
+  if (menu?.addon) keptAddon.current = menu.addon;
   function handleAddonToggle(on: boolean) {
-    setMenu(m => m && { ...m, addon: on ? { title: '', desc: '', price: '' } : undefined });
+    setMenu(m => m && { ...m, addon: on ? (keptAddon.current ?? { title: '', desc: '', price: '' }) : undefined });
   }
 
   function handleAddonChange(updated: TuewedAddon) {
     setMenu(m => m && { ...m, addon: updated });
   }
 
-  function setSpecial(field: keyof TuewedSpecial, value: string) {
+  function setSpecial(field: 'label' | 'title' | 'price' | 'desc', value: string) {
     setMenu(m => m && m.special ? { ...m, special: { ...m.special, [field]: value } } : m);
   }
 
@@ -533,12 +562,11 @@ export default function TuewedEditorPage() {
               {!isV3 && <> This menu is in the <strong>older design</strong>; it switches to the new one the next time a new menu is made active.</>}
             </div>
           )}
-        <div className="editor-scroll chef-mode">
+        <div className="editor-scroll chef-mode big-sections">
 
           {/* Tuesdays Only (v3) */}
           {menu.special && (
-            <div className="page-group" data-problem="special">
-              <div className="page-group-label">Tuesdays Only box (top of the page)</div>
+            <BigSection title={menu.special.label || 'Tuesdays Only'} problem="special">
               <div className="dish-row">
                 <div className="dish-fields">
                   <div className="dish-field-row" style={{ alignItems: 'flex-end', marginBottom: '10px' }}>
@@ -584,15 +612,18 @@ export default function TuewedEditorPage() {
                       placeholder="Tuesdays Only"
                     />
                   </div>
+                  <DishActs
+                    raw={menu.special.raw}
+                    onRaw={raw => setMenu(m => m && m.special ? { ...m, special: { ...m.special, raw } } : m)}
+                  />
                 </div>
               </div>
-            </div>
+            </BigSection>
           )}
 
-          {/* Price */}
-          <div className="page-group" data-problem="price">
-            <div className="page-group-label">Three-course menu price</div>
-            <div className="dish-row">
+          {/* Price + the three courses */}
+          <BigSection title="Three-Course Menu" count="3 courses">
+            <div className="dish-row" data-problem="price" style={{ marginBottom: '8px' }}>
               <div className="dish-fields">
                 <div className="field-group" style={{ marginBottom: 0 }}>
                   <div className="field-label-row">
@@ -607,40 +638,20 @@ export default function TuewedEditorPage() {
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Three courses */}
-          <div className="page-group">
-            <div className="page-group-label">The three courses</div>
             <div className="dish-list">
               {menu.courses.map((course, i) => (
-                <CourseCard key={course.id} course={course} index={i} onChange={handleCourseChange} />
+                <CourseCard
+                  key={course.id} course={course} index={i} canMarkRaw={isV3}
+                  onChange={handleCourseChange} onMove={handleCourseMove}
+                />
               ))}
             </div>
-          </div>
+          </BigSection>
 
           {/* Add-on */}
-          <div className="page-group" data-problem="addon">
-            <div className="page-group-label">Add-on (optional)</div>
+          <BigSection title="Add-On" problem="addon" show={showAddon} onShow={handleAddonToggle} openOnShow>
             <div className="dish-row">
               <div className="dish-fields">
-                <div style={{ marginBottom: showAddon ? '12px' : 0 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#d4b57a', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    <input
-                      type="checkbox"
-                      checked={showAddon}
-                      onChange={e => handleAddonToggle(e.target.checked)}
-                      style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#b8821e' }}
-                    />
-                    Include add-on this week
-                  </label>
-                  {!showAddon && (
-                    <div style={{ fontSize: '12px', color: 'rgba(212,181,122,0.5)', marginTop: '4px', paddingLeft: '24px' }}>
-                      e.g. wine pairing, cheese course
-                    </div>
-                  )}
-                </div>
-
                 {showAddon && menu.addon && (
                   <>
                     <div className="dish-field-row" style={{ alignItems: 'flex-end', marginBottom: '10px' }}>
@@ -682,34 +693,39 @@ export default function TuewedEditorPage() {
                 )}
               </div>
             </div>
-          </div>
+          </BigSection>
 
-          {/* Throughout the Week (v3) — on/off, reorder, letter counters (Dec 2026) */}
+          {/* Throughout the Week (v3) */}
           {menu.weekly && (
-            <div className="page-group" data-problem="weekly">
-              <div className="page-group-label">Throughout the week (bottom of the page)</div>
-              <WeeklySwitch on={weeklyOn} onChange={on => setMenu(m => m && { ...m, weekly_enabled: on })} />
-              {weeklyOn && (
-                <DragDropContext onDragEnd={handleWeeklyDragEnd}>
-                  <Droppable droppableId="weekly-rows">
-                    {(provided) => (
-                      <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
-                        {menu.weekly!.map((w, i) => (
-                          <WeeklyRowItem key={w.id} row={w} index={i} onChange={setWeekly} />
-                        ))}
-                        {provided.placeholder}
-                      </div>
-                    )}
-                  </Droppable>
-                </DragDropContext>
-              )}
-            </div>
+            <BigSection
+              title="Throughout the Week" problem="weekly"
+              show={weeklyOn} onShow={on => setMenu(m => m && { ...m, weekly_enabled: on })}
+            >
+              <DragDropContext onDragEnd={handleWeeklyDragEnd}>
+                <Droppable droppableId="weekly-rows">
+                  {(provided) => (
+                    <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
+                      {menu.weekly!.map((w, i) => (
+                        <WeeklyRowItem key={w.id} row={w} index={i} onChange={setWeekly} onMove={handleWeeklyMove} />
+                      ))}
+                      {provided.placeholder}
+                    </div>
+                  )}
+                </Droppable>
+              </DragDropContext>
+            </BigSection>
+          )}
+
+          {/* Raw-food note — the new design has no policy line */}
+          {isV3 && (
+            <BigSection title="Fine Print" problem="footer">
+              <RawNoteField value={menu.raw_warning} onChange={v => setMenu(m => m && { ...m, raw_warning: v })} />
+            </BigSection>
           )}
 
           {/* Policy line — older (v2) design only; the new design has no footer line */}
           {!isV3 && (
-            <div className="page-group">
-              <div className="page-group-label">Footer</div>
+            <BigSection title="Fine Print">
               <div className="dish-row">
                 <div className="dish-fields">
                   <div className="field-group" style={{ marginBottom: 0 }}>
@@ -726,7 +742,7 @@ export default function TuewedEditorPage() {
                   </div>
                 </div>
               </div>
-            </div>
+            </BigSection>
           )}
 
         </div>{/* end editor-scroll */}

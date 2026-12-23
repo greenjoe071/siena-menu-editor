@@ -39,6 +39,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  // Same wording as the Dinner menu. Prints only when a dish has raw: true.
+  const RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -57,6 +60,14 @@
   function renderDish(doc, dishEl, dish) {
     const nameEl = dishEl.querySelector('.dish-name');
     nameEl.textContent = dish.name;
+    // Raw / undercooked: * right after the name.
+    if (dish.raw && dish.name && !/\*\s*$/.test(dish.name)) {
+      nameEl.textContent = dish.name.trim();
+      const star = doc.createElement('span');
+      star.className = 'raw-star';
+      star.textContent = '*';
+      nameEl.appendChild(star);
+    }
 
     const descEl = dishEl.querySelector('.dish-desc');
     descEl.textContent = dish.desc;
@@ -174,6 +185,19 @@
     }
   }
 
+  function renderRawNote(doc, data) {
+    const wrap = doc.querySelector('.footnotes');
+    if (!wrap) return;
+    const old = wrap.querySelector('.raw-note');
+    if (old) old.remove();
+    const any = Object.values(data.sections).some(s => s.items.some(d => d.raw && d.name));
+    if (!any) return;
+    const note = doc.createElement('div');
+    note.className = 'footnote raw-note';
+    note.textContent = (data.raw_warning || '').trim() || RAW_WARNING;
+    wrap.appendChild(note);
+  }
+
   function render(doc, data) {
     // Hero
     setText(doc, 'hero-eyebrow-left',  data.hero.eyebrow_left);
@@ -199,6 +223,7 @@
 
     // Footer
     setText(doc, 'policy-line', data.policy_line, true);
+    renderRawNote(doc, data);
   }
 
   return { render };

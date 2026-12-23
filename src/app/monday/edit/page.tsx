@@ -5,8 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import WeeklySwitch from '@/components/WeeklySwitch';
-import ProblemPopup, { useReveal, type Problem, type PopupRequest } from '@/components/ProblemPopup';
+import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
+import ProblemPopup, { type Problem, type PopupRequest } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck, tooLongCheck } from '@/lib/menu-checks';
 import { publishErrorMessage } from '@/lib/publish-error';
 import {
@@ -23,6 +23,7 @@ interface MondayDish {
   name: string;
   desc: string;
   price?: string;
+  raw?: boolean;   // raw / undercooked: * after the name + the note at the bottom
 }
 
 interface MondaySection {
@@ -69,6 +70,7 @@ interface MondayMenuData {
     rows: WeeklyRow[];
   };
   policy_line: string;
+  raw_warning?: string;   // blank/missing = the standard wording
 }
 
 type CourseId = 'course-1' | 'course-2';
@@ -154,6 +156,7 @@ function mondayChecks(m: MondayMenuData): Problem[] {
     out.push(...tooLongCheck(r.detail, L.weeklyDetail, `The details of ${lab}`, `${r.id}-detail`, t));
   });
   out.push(...tooLongCheck(m.policy_line, L.policyLine, 'The footer line', 'policy', 'footer'));
+  out.push(...tooLongCheck(m.raw_warning ?? '', RAW_WARNING_MAX, 'The raw-food note', 'raw-warning', 'footer'));
   out.push(...duplicateChecks(names));
   return out;
 }
@@ -203,12 +206,14 @@ function CharCount({ value, max }: { value: string; max: number }) {
 // ── Dish row ──────────────────────────────────────────────────────────────
 
 function MondayDishRow({
-  dish, index, sectionId, onChange,
+  dish, index, count, sectionId, onChange, onMove,
 }: {
   dish: MondayDish;
   index: number;
+  count: number;
   sectionId: CourseId;
   onChange: (sectionId: CourseId, index: number, updated: MondayDish) => void;
+  onMove: (listId: string, index: number, by: number) => void;
 }) {
   function set(field: keyof MondayDish, value: string) {
     onChange(sectionId, index, { ...dish, [field]: value });
@@ -230,7 +235,7 @@ function MondayDishRow({
         >
           <div className="dish-row-header">
             <span className="drag-handle" {...provided.dragHandleProps} title="Drag to reorder">⠿</span>
-            <span className="dish-name-preview">{dish.name || '(unnamed)'}</span>
+            <span className="dish-name-preview">{dish.name || '(unnamed)'}{dish.raw ? ' *' : ''}</span>
           </div>
 
           <div className="dish-fields">
@@ -261,6 +266,10 @@ function MondayDishRow({
                 placeholder="e.g. +8 (blank = no price shown)"
               />
             </div>
+            <DishActs
+              raw={dish.raw} onRaw={raw => onChange(sectionId, index, { ...dish, raw })}
+              index={index} count={count} onMove={by => onMove(sectionId, index, by)}
+            />
           </div>
         </div>
       )}
@@ -271,79 +280,73 @@ function MondayDishRow({
 // ── Course section block ──────────────────────────────────────────────────
 
 function CourseSectionBlock({
-  sectionId, section, defaultOpen, onChange, onDishChange,
+  sectionId, section, onChange, onDishChange, onMove,
 }: {
   sectionId: CourseId;
   section: MondaySection;
-  defaultOpen: boolean;
   onChange: (id: CourseId, updated: MondaySection) => void;
   onDishChange: (id: CourseId, index: number, updated: MondayDish) => void;
+  onMove: (listId: string, index: number, by: number) => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const label = sectionId === 'course-1' ? 'Course 1' : 'Course 2';
-  const revealRef = useReveal(() => setOpen(true));
-
   return (
-    <div className="section-block" ref={revealRef} data-reveal data-problem={`section-${sectionId}`}>
-      <div className="section-block-header" onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">{label} — {section.title}</span>
-        <span className="section-count">{section.items.length} dishes</span>
-      </div>
-
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">
-          <div className="field-group section-title-field">
-            <div className="field-label-row">
-              <label>Section title</label>
-              <CharCount value={section.title} max={L.sectionTitle} />
-            </div>
-            <input
-              value={section.title}
-              onChange={e => onChange(sectionId, { ...section, title: e.target.value })}
-            />
-          </div>
-
-          <div className="field-group">
-            <div className="field-label-row">
-              <label>Subtitle (e.g. "Choose One")</label>
-              <CharCount value={section.subtitle} max={L.sectionSubtitle} />
-            </div>
-            <input
-              value={section.subtitle}
-              onChange={e => onChange(sectionId, { ...section, subtitle: e.target.value })}
-            />
-          </div>
-
-          <Droppable droppableId={sectionId} type="dish">
-            {(provided) => (
-              <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
-                {section.items.map((dish, i) => (
-                  <MondayDishRow
-                    key={dish.id}
-                    dish={dish}
-                    index={i}
-                    sectionId={sectionId}
-                    onChange={onDishChange}
-                  />
-                ))}
-                {provided.placeholder}
-              </div>
-            )}
-          </Droppable>
+    <BigSection
+      title={section.title || (sectionId === 'course-1' ? 'Course 1' : 'Course 2')}
+      count={`${section.items.length} dishes`} problem={`section-${sectionId}`}
+    >
+      <div className="field-group">
+        <div className="field-label-row">
+          <label>Section title</label>
+          <CharCount value={section.title} max={L.sectionTitle} />
         </div>
+        <input
+          value={section.title}
+          onChange={e => onChange(sectionId, { ...section, title: e.target.value })}
+        />
       </div>
-    </div>
+
+      <div className="field-group">
+        <div className="field-label-row">
+          <label>Subtitle (e.g. "Choose One")</label>
+          <CharCount value={section.subtitle} max={L.sectionSubtitle} />
+        </div>
+        <input
+          value={section.subtitle}
+          onChange={e => onChange(sectionId, { ...section, subtitle: e.target.value })}
+        />
+      </div>
+
+      <Droppable droppableId={sectionId} type="dish">
+        {(provided) => (
+          <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
+            {section.items.map((dish, i) => (
+              <MondayDishRow
+                key={dish.id}
+                dish={dish}
+                index={i}
+                count={section.items.length}
+                sectionId={sectionId}
+                onChange={onDishChange}
+                onMove={onMove}
+              />
+            ))}
+            {provided.placeholder}
+          </div>
+        )}
+      </Droppable>
+    </BigSection>
   );
 }
 
 // ── Pasta add-on item row ────────────────────────────────────────────────
 
 function PastaAddonItemRow({
-  item, onChange,
+  item, index, count, onChange, onMove,
 }: {
   item: PastaAddonItem;
+  index: number;
+  count: number;
   onChange: (updated: PastaAddonItem) => void;
+  onMove: (by: number) => void;
 }) {
   function set(field: keyof PastaAddonItem, value: string | boolean) {
     onChange({ ...item, [field]: value });
@@ -372,6 +375,7 @@ function PastaAddonItemRow({
             On
           </label>
         </div>
+        <DishActs index={index} count={count} onMove={onMove} />
       </div>
     </div>
   );
@@ -385,74 +389,60 @@ function PastaAddonsBlock({
   addons: PastaAddons;
   onChange: (updated: PastaAddons) => void;
 }) {
-  const [open, setOpen] = useState(true);
-
   function setItem(index: number, updated: PastaAddonItem) {
     const items = [...addons.items];
     items[index] = updated;
     onChange({ ...addons, items });
   }
 
-  const revealRef = useReveal(() => setOpen(true));
-
   return (
-    <div className="section-block" ref={revealRef} data-reveal data-problem="pasta-addons">
-      <div className="section-block-header" onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">Pasta Add-Ons</span>
-        <span className="section-count">{addons.enabled ? 'On' : 'Off'}</span>
-      </div>
-
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
-            <input
-              type="checkbox"
-              checked={addons.enabled}
-              onChange={e => onChange({ ...addons, enabled: e.target.checked })}
-            />
-            Show this line on the menu
-          </label>
-
-          <div className="field-group">
-            <div className="field-label-row">
-              <label>Label</label>
-              <CharCount value={addons.label} max={L.addonsLabel} />
-            </div>
-            <input value={addons.label} onChange={e => onChange({ ...addons, label: e.target.value })} placeholder="Add to any pasta" />
-          </div>
-
-          <div className="dish-list">
-            {addons.items.map((item, i) => (
-              <PastaAddonItemRow key={item.id} item={item} onChange={updated => setItem(i, updated)} />
-            ))}
-          </div>
-
-          <div className="field-group">
-            <div className="field-label-row">
-              <label>Tail (optional closing note)</label>
-              <CharCount value={addons.tail} max={L.addonsTail} />
-            </div>
-            <input
-              value={addons.tail}
-              onChange={e => onChange({ ...addons, tail: e.target.value })}
-              placeholder="— or ask your server for other options."
-            />
-          </div>
+    <BigSection
+      title="Pasta Add-Ons" problem="pasta-addons"
+      show={addons.enabled} onShow={on => onChange({ ...addons, enabled: on })}
+    >
+      <div className="field-group">
+        <div className="field-label-row">
+          <label>Label</label>
+          <CharCount value={addons.label} max={L.addonsLabel} />
         </div>
+        <input value={addons.label} onChange={e => onChange({ ...addons, label: e.target.value })} placeholder="Add to any pasta" />
       </div>
-    </div>
+
+      <div className="dish-list">
+        {addons.items.map((item, i) => (
+          <PastaAddonItemRow
+            key={item.id} item={item} index={i} count={addons.items.length}
+            onChange={updated => setItem(i, updated)}
+            onMove={by => onChange({ ...addons, items: moveItem(addons.items, i, by) })}
+          />
+        ))}
+      </div>
+
+      <div className="field-group">
+        <div className="field-label-row">
+          <label>Tail (optional closing note)</label>
+          <CharCount value={addons.tail} max={L.addonsTail} />
+        </div>
+        <input
+          value={addons.tail}
+          onChange={e => onChange({ ...addons, tail: e.target.value })}
+          placeholder="— or ask your server for other options."
+        />
+      </div>
+    </BigSection>
   );
 }
 
 // ── Weekly row item ───────────────────────────────────────────────────────
 
 function WeeklyRowItem({
-  row, index, onChange,
+  row, index, count, onChange, onMove,
 }: {
   row: WeeklyRow;
   index: number;
+  count: number;
   onChange: (index: number, updated: WeeklyRow) => void;
+  onMove: (index: number, by: number) => void;
 }) {
   function set(field: keyof WeeklyRow, value: string) {
     onChange(index, { ...row, [field]: value });
@@ -517,6 +507,7 @@ function WeeklyRowItem({
                 placeholder="Description of the special"
               />
             </div>
+            <DishActs index={index} count={count} onMove={by => onMove(index, by)} />
           </div>
         </div>
       )}
@@ -526,44 +517,28 @@ function WeeklyRowItem({
 
 // ── Weekly block ──────────────────────────────────────────────────────────
 
-function WeeklyBlock({
-  weekly, onToggle, onRowChange,
-}: {
+function WeeklyBlock({ weekly, onToggle, onRowChange, onMove }: {
   weekly: MondayMenuData['weekly'];
   onToggle: (on: boolean) => void;
   onRowChange: (index: number, updated: WeeklyRow) => void;
+  onMove: (listId: string, index: number, by: number) => void;
 }) {
-  const [open, setOpen] = useState(true);
-  const on = weekly.enabled !== false;
-
-  const revealRef = useReveal(() => setOpen(true));
-
   return (
-    <>
-    <WeeklySwitch on={on} onChange={onToggle} />
-    <div className="section-block" ref={revealRef} data-reveal style={on ? undefined : { display: 'none' }}>
-      <div className="section-block-header" onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">Throughout the Week</span>
-        <span className="section-count">4 rows</span>
-      </div>
-
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">
-          <Droppable droppableId="weekly-rows" type="weekly-row">
-            {(provided) => (
-              <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
-                {weekly.rows.map((row, i) => (
-                  <WeeklyRowItem key={row.id} row={row} index={i} onChange={onRowChange} />
-                ))}
-                {provided.placeholder}
-              </div>
-            )}
-          </Droppable>
-        </div>
-      </div>
-    </div>
-    </>
+    <BigSection title="Throughout the Week" show={weekly.enabled !== false} onShow={onToggle}>
+      <Droppable droppableId="weekly-rows" type="weekly-row">
+        {(provided) => (
+          <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
+            {weekly.rows.map((row, i) => (
+              <WeeklyRowItem
+                key={row.id} row={row} index={i} count={weekly.rows.length}
+                onChange={onRowChange} onMove={(n, by) => onMove('weekly-rows', n, by)}
+              />
+            ))}
+            {provided.placeholder}
+          </div>
+        )}
+      </Droppable>
+    </BigSection>
   );
 }
 
@@ -692,6 +667,16 @@ export default function MondayEditorPage() {
     });
   }
 
+  // Up / Down buttons — same move as dragging.
+  function handleMove(listId: string, index: number, by: number) {
+    setMenu(m => {
+      if (!m) return m;
+      if (listId === 'weekly-rows') return { ...m, weekly: { ...m.weekly, rows: moveItem(m.weekly.rows, index, by) } };
+      const sid = listId as CourseId;
+      return { ...m, sections: { ...m.sections, [sid]: { ...m.sections[sid], items: moveItem(m.sections[sid].items, index, by) } } };
+    });
+  }
+
   function handleDragEnd(result: DropResult) {
     if (!result.destination) return;
     const { source, destination, type } = result;
@@ -782,11 +767,10 @@ export default function MondayEditorPage() {
               ✏️ You&rsquo;re editing the <strong>active menu</strong>. Every change saves right away — there&rsquo;s no draft and no publish step.
             </div>
           )}
-          <div className="editor-scroll chef-mode">
+          <div className="editor-scroll chef-mode big-sections">
 
             {/* Hero */}
-            <div className="page-group" data-problem="hero">
-              <div className="page-group-label">Hero — top of page</div>
+            <BigSection title="Top of the Menu" problem="hero">
 
               <div className="dish-field-row">
                 <div className="field-group">
@@ -825,45 +809,30 @@ export default function MondayEditorPage() {
                 </div>
                 <input value={menu.hero.tagline} onChange={e => setHero('tagline', e.target.value)} placeholder="e.g. for 26 Years in Austin" />
               </div>
-            </div>
+            </BigSection>
 
             {/* Courses */}
-            <div className="page-group">
-              <div className="page-group-label">Menu courses</div>
-              {(['course-1', 'course-2'] as CourseId[]).map((sid, i) => (
-                <CourseSectionBlock
-                  key={sid}
-                  sectionId={sid}
-                  section={menu.sections[sid]}
-                  defaultOpen={i === 0}
-                  onChange={handleSectionChange}
-                  onDishChange={handleDishChange}
-                />
-              ))}
-            </div>
-
-            {/* Pasta add-ons */}
-            <div className="page-group">
-              <div className="page-group-label">Pasta add-ons</div>
-              <PastaAddonsBlock
-                addons={menu.pasta_addons}
-                onChange={handlePastaAddonsChange}
+            {(['course-1', 'course-2'] as CourseId[]).map((sid) => (
+              <CourseSectionBlock
+                key={sid}
+                sectionId={sid}
+                section={menu.sections[sid]}
+                onChange={handleSectionChange}
+                onDishChange={handleDishChange}
+                onMove={handleMove}
               />
-            </div>
+            ))}
 
-            {/* Weekly */}
-            <div className="page-group">
-              <div className="page-group-label">Throughout the week card</div>
-              <WeeklyBlock
-                weekly={menu.weekly}
-                onToggle={on => setMenu(m => m && { ...m, weekly: { ...m.weekly, enabled: on } })}
-                onRowChange={handleWeeklyRowChange}
-              />
-            </div>
+            <PastaAddonsBlock addons={menu.pasta_addons} onChange={handlePastaAddonsChange} />
 
-            {/* Policy line */}
-            <div className="page-group" data-problem="footer">
-              <div className="page-group-label">Footer</div>
+            <WeeklyBlock
+              weekly={menu.weekly}
+              onToggle={on => setMenu(m => m && { ...m, weekly: { ...m.weekly, enabled: on } })}
+              onRowChange={handleWeeklyRowChange}
+              onMove={handleMove}
+            />
+
+            <BigSection title="Fine Print" problem="footer">
               <div className="field-group">
                 <div className="field-label-row">
                   <label>Policy line (HTML: &lt;strong&gt; allowed)</label>
@@ -875,7 +844,8 @@ export default function MondayEditorPage() {
                   onChange={e => setMenu(m => m && { ...m, policy_line: e.target.value })}
                 />
               </div>
-            </div>
+              <RawNoteField value={menu.raw_warning} onChange={v => setMenu(m => m && { ...m, raw_warning: v })} />
+            </BigSection>
 
           </div>{/* end editor-scroll */}
 

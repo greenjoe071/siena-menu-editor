@@ -28,7 +28,7 @@ const SAMPLE: WeekendMenuData = {
   },
   dessert: {"title": "Dolci", "name": "Tiramisu", "desc": "Liqueur-soaked genoise, mascarpone, chocolate sauce, toasted almonds", "price": "$10"},
   weekly: {
-    enabled: false,   // Joe: starts off, can be turned on any time
+    enabled: true,   // Joe (Dec 23 2026): on by default on every menu
     rows: [
       { id: 'w-mon', day_label: 'Mondays',    headline: '$26 for 26 Years',      detail: 'Two course meal $26: Choose a Caesar or soup and then 1 of 4 pastas.' },
       { id: 'w-tue', day_label: 'Tuesdays',   headline: 'Tuesday at the Bar',    detail: '$5 house wines and $10 premium wines, 4:30–6:30 in the bar and patio.' },
