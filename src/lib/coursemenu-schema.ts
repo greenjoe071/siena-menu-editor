@@ -18,14 +18,24 @@ export const COURSEMENU_CHAR_LIMITS = {
 
 export const COURSEMENU_MIN_COURSES = 2;
 export const COURSEMENU_MAX_COURSES = 4;
+export const COURSEMENU_MAX_CHOICES = 4;    // dishes in one course ("choose one")
+export const COURSEMENU_MAX_DISHES  = 10;   // on the whole menu — measured: 10 still fits the page
 
 const L = COURSEMENU_CHAR_LIMITS;
 
+const ChoiceSchema = z.object({
+  title: z.string().max(L.courseTitle),
+  desc:  z.string().max(L.courseDesc),
+  raw:   z.boolean().optional(),
+});
+
+// title/desc/raw = the course's first dish; `more` = the extra choices.
 const CourseSchema = z.object({
   id:    z.enum(['course-1', 'course-2', 'course-3', 'course-4']),
   title: z.string().max(L.courseTitle),
   desc:  z.string().max(L.courseDesc),
   raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
+  more:  z.array(ChoiceSchema).max(COURSEMENU_MAX_CHOICES - 1).optional(),
 });
 
 export const CourseMenuSchema = z.object({

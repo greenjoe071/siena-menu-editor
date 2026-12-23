@@ -15,7 +15,10 @@
  *     "header":      "Three Course Special",   // required, plain text, ONE line incl. price
  *     "price":       "55",                     // digits only; "$" is static
  *     "description": "…",                      // optional, ONE line max; empty → removed
- *     "courses": [ { "id", "title", "desc" } ], // 2–4 entries; ORDER sets numeral I–IV
+ *     "courses": [ { "id", "title", "desc", "more": [ { "title", "desc" } ] } ],
+ *                                              // 2–4 entries; ORDER sets numeral I–IV
+ *                                              // "more" = extra choices (max 3); 2+ dishes
+ *                                              // print side by side with "choose one"
  *     "addon":  { "title", "price", "desc" },  // optional; empty title → block removed
  *     "footer": { "enabled", "policy_line" }   // optional; disabled/empty → block removed
  *   }
@@ -31,7 +34,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var MIN_COURSES = 2, MAX_COURSES = 4;
+  var MIN_COURSES = 2, MAX_COURSES = 4, MAX_CHOICES = 4;
 
   function isFilled(v) { return v != null && String(v).trim() !== ''; }
 
@@ -76,11 +79,56 @@
     for (var i = 0; i < els.length; i++) els[i].remove();
   }
 
+  function text(v) { return v == null ? '' : String(v).trim(); }
+
+  // The dishes a course prints: its own, then its extra choices. Blank ones are skipped.
+  function dishesOf(c) {
+    return [c].concat(Array.isArray(c.more) ? c.more.slice(0, MAX_CHOICES - 1) : [])
+      .filter(function (d) { return d && (isFilled(d.title) || isFilled(d.desc)); });
+  }
+
+  // 2+ dishes: "choose one" by the numeral, dishes in pairs.
+  function renderChoices(doc, slot, dishes) {
+    var num = doc.querySelector('.course-rule[data-course-slot="' + slot + '"] .course-num');
+    var choose = doc.createElement('span');
+    choose.className = 'choose';
+    choose.textContent = 'choose one';
+    if (num) num.appendChild(choose);
+    var body = doc.querySelector('.course-body[data-course-slot="' + slot + '"]');
+    if (!body) return;
+    var wrap = doc.createElement('div');
+    wrap.className = 'picks';
+    dishes.forEach(function (d, i) {
+      var pick = doc.createElement('div');
+      pick.className = 'pick';
+      if (isFilled(d.title)) {
+        var name = doc.createElement('div');
+        name.className = 'dish-name';
+        name.setAttribute('data-text-id', 'course-' + slot + '-' + (i + 1) + '-title');
+        name.textContent = text(d.title);
+        pick.appendChild(name);
+      }
+      if (isFilled(d.desc)) {
+        var desc = doc.createElement('div');
+        desc.className = 'dish-desc';
+        desc.textContent = text(d.desc);
+        pick.appendChild(desc);
+      }
+      wrap.appendChild(pick);
+    });
+    body.textContent = '';
+    body.appendChild(wrap);
+    dishes.forEach(function (d, i) { addStar(doc, 'course-' + slot + '-' + (i + 1) + '-title', d); });
+  }
+
   function renderCourses(doc, courses) {
     var list = Array.isArray(courses) ? courses.slice(0, MAX_COURSES) : [];
     for (var slot = 1; slot <= MAX_COURSES; slot++) {
       var c = list[slot - 1];
       if (!c) { removeAll(doc, '[data-course-slot="' + slot + '"]'); continue; }
+      var dishes = dishesOf(c);
+      if (dishes.length > 1) { renderChoices(doc, slot, dishes); continue; }
+      if (dishes.length) c = dishes[0];
       setText(doc, 'course-' + slot + '-title', isFilled(c.title) ? c.title : '');
       addStar(doc, 'course-' + slot + '-title', c);
       if (isFilled(c.desc)) setText(doc, 'course-' + slot + '-desc', c.desc);
@@ -120,7 +168,8 @@
     renderCourses(doc, data.courses);
     renderAddon(doc, data.addon);
     renderFooter(doc, data.footer);
-    renderRawNote(doc, data, Array.isArray(data.courses) ? data.courses.slice(0, MAX_COURSES) : []);
+    renderRawNote(doc, data, (Array.isArray(data.courses) ? data.courses.slice(0, MAX_COURSES) : [])
+      .reduce(function (all, c) { return all.concat(dishesOf(c)); }, []));
   }
 
   return { render: render, MIN_COURSES: MIN_COURSES, MAX_COURSES: MAX_COURSES };

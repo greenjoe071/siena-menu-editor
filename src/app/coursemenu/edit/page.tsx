@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import { BigSection, DishActs, RawNoteField } from '@/components/BigSection';
+import { BigSection, DishActs, RawNoteField, moveItem } from '@/components/BigSection';
 import ProblemPopup, { ProblemNote, type Problem } from '@/components/ProblemPopup';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
@@ -26,7 +26,10 @@ interface Course {
   title: string;
   desc: string;
   raw?: boolean;   // raw / undercooked: * after the name + the note at the bottom
+  more?: Dish[];   // extra choices: 2+ dishes print side by side with “choose one”
 }
+
+interface Dish { title: string; desc: string; raw?: boolean }
 
 interface CourseMenuData {
   header: string;
@@ -57,6 +60,21 @@ const L = {
 const ROMAN = ['I', 'II', 'III', 'IV'] as const;
 const COUNT_WORDS = ['', '', 'Two', 'Three', 'Four'] as const;
 const headerFor = (n: number) => `${COUNT_WORDS[n]} Course Special`;
+
+// Must match coursemenu-schema.ts. 10 dishes is what still fits one page with
+// everything switched on and two-line descriptions (measured Dec 2026).
+const MAX_CHOICES = 4;
+const MAX_DISHES  = 10;
+
+// A course's dishes as one list, and back again.
+const dishesOf = (c: Course): Dish[] => [{ title: c.title, desc: c.desc, raw: c.raw }, ...(c.more ?? [])];
+function withDishes(c: Course, dishes: Dish[]): Course {
+  const [first, ...more] = dishes;
+  const { more: _old, ...rest } = c;
+  return { ...rest, title: first.title, desc: first.desc, raw: first.raw, ...(more.length ? { more } : {}) };
+}
+const totalDishes = (m: CourseMenuData) => m.courses.reduce((t, c) => t + dishesOf(c).length, 0);
+const dishAt = (course: number, d: number) => `course-${course + 1}-dish-${d + 1}`;
 
 // Removing/adding courses renumbers them; ids always follow position.
 function renumber(courses: Course[]): Course[] {
@@ -120,7 +138,7 @@ function plainProblems(issues: ValidateIssue[]): Problem[] {
         return { key: i.code, title: 'A menu needs 2 to 4 courses.', body: 'Pick 2, 3, or 4 at the top.' };
       case 'page-overflow':
         return course
-          ? { key: i.code, target: i.section!, title: 'The menu is too long for the page.', body: `Make Course ${ROMAN[+course[1] - 1]}’s description shorter.` }
+          ? { key: i.code, target: i.section!, title: 'The menu is too long for the page.', body: `Shorten the descriptions in Course ${ROMAN[+course[1] - 1]}.` }
           : { key: i.code, target: i.section ?? undefined, title: 'The menu is too long for the page.', body: 'Make a description shorter.' };
       default:
         return { key: i.code, target: i.section ?? undefined, title: 'Something doesn’t fit on the menu.', body: i.message };
@@ -133,9 +151,9 @@ function checkFields(m: CourseMenuData): CheckField[] {
   return [
     field(m, ['header'], 'Menu name at the top', 'hero', 'the menu name'),
     field(m, ['description'], 'One-line description under the menu name', 'description', 'the line under the menu name'),
-    ...m.courses.flatMap((c, i) => dish(m, ['courses', i], {
-      id: c.id, label: `Course ${ROMAN[i]} dish`, at: c.id, say: `Course ${ROMAN[i]}`, name: 'title', max: L.courseDesc,
-    })),
+    ...m.courses.flatMap((c, i) => dishesOf(c).flatMap((_, d, all) => dish(m, d ? ['courses', i, 'more', d - 1] : ['courses', i], {
+      id: dishAt(i, d), label: `Course ${ROMAN[i]} dish`, at: dishAt(i, d), say: all.length > 1 ? undefined : `Course ${ROMAN[i]}`, name: 'title', max: L.courseDesc,
+    }))),
     field(m, ['addon', 'title'], 'Add-on name', 'addon', 'the add-on'),
     field(m, ['addon', 'desc'], 'Add-on note', 'addon', 'the add-on note'),
   ];
@@ -150,12 +168,22 @@ function menuChecks(m: CourseMenuData): Problem[] {
     title: 'The menu has no name at the top.', body: 'The top of the menu will be blank.' });
   m.courses.forEach((c, i) => {
     const n = ROMAN[i];
-    if (!has(c.title) && !has(c.desc)) out.push({ key: `${c.id}-empty`, target: c.id, serious: true,
-      title: `Course ${n} is empty.`, body: `It will print as a lonely “${n}” with nothing under it.` });
-    else if (!has(c.title)) out.push({ key: `${c.id}-no-name`, target: c.id, serious: true,
-      title: `Course ${n} has a description but no dish name.`, body: 'The description will print with no name above it.' });
-    else if (!has(c.desc)) out.push({ key: `${c.id}-no-desc`, target: c.id,
-      title: `Course ${n} (${c.title.trim()}) has no description.`, body: 'Only the dish name will print.' });
+    const all = dishesOf(c);
+    const filled = all.filter(d => has(d.title) || has(d.desc));
+    if (!filled.length) {
+      out.push({ key: `${c.id}-empty`, target: dishAt(i, 0), serious: true,
+        title: `Course ${n} is empty.`, body: `It will print as a lonely “${n}” with nothing under it.` });
+      return;
+    }
+    all.forEach((d, k) => {
+      const key = dishAt(i, k), target = key;
+      if (!has(d.title) && !has(d.desc)) out.push({ key: `${key}-empty`, target,
+        title: `Course ${n} has an empty choice.`, body: 'It won’t print. Fill it in or take it off.' });
+      else if (!has(d.title)) out.push({ key: `${key}-no-name`, target, serious: true,
+        title: `${all.length > 1 ? `A choice in Course ${n}` : `Course ${n}`} has a description but no dish name.`, body: 'The description will print with no name above it.' });
+      else if (!has(d.desc)) out.push({ key: `${key}-no-desc`, target,
+        title: `Course ${n} (${d.title.trim()}) has no description.`, body: 'Only the dish name will print.' });
+    });
   });
   if (!has(m.price)) out.push({ key: 'no-price', target: 'price',
     title: 'There\u2019s no price on this menu.', body: 'No price will print at the top.' });
@@ -167,65 +195,56 @@ function menuChecks(m: CourseMenuData): Problem[] {
   return out;
 }
 
-function CourseCard({ course, index, count, flagged, problem, onChange, onMove }: {
-  course: Course;
+// One dish. A course's first dish and its extra choices all look the same here.
+function DishCard({ dish: d, at, label, index, count, onChange, onMove, onTakeOff }: {
+  dish: Dish;
+  at: string;
+  label: string;
   index: number;
   count: number;
-  flagged: boolean;
-  problem?: Problem;
-  onChange: (index: number, updated: Course) => void;
-  onMove: (index: number, dir: -1 | 1) => void;
+  onChange: (d: Dish) => void;
+  onMove: (by: -1 | 1) => void;
+  onTakeOff: () => void;
 }) {
+  const several = count > 1;
   return (
-    <div className="dish-row" data-problem={course.id} style={flagged ? { outline: '3px solid #c0392b', outlineOffset: '2px' } : undefined}>
+    <div className="dish-row" data-problem={at}>
       <div className="dish-row-header">
-        <span className="dish-name-preview">
-          {ROMAN[index]} — {course.title || 'Course ' + ROMAN[index]}{course.raw ? ' *' : ''}
-        </span>
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: '2px' }}>
-          <button
-            className="btn-move-course"
-            disabled={index === 0}
-            title="Move this course up"
-            onClick={() => onMove(index, -1)}
-          >↑</button>
-          <button
-            className="btn-move-course"
-            disabled={index === count - 1}
-            title="Move this course down"
-            onClick={() => onMove(index, 1)}
-          >↓</button>
-        </span>
+        <span className="dish-name-preview">{d.title || label}{d.raw ? ' *' : ''}</span>
       </div>
       <div className="dish-fields">
         <div className="field-group">
           <div className="field-label-row">
             <label>Dish name</label>
-            <CharCount value={course.title} max={L.courseTitle} />
+            <CharCount value={d.title} max={L.courseTitle} />
           </div>
           <input
-            value={course.title}
+            value={d.title}
             maxLength={L.courseTitle}
-            onChange={e => onChange(index, { ...course, title: e.target.value })}
+            onChange={e => onChange({ ...d, title: e.target.value })}
             placeholder="e.g. Risotto ai Funghi"
           />
         </div>
         <div className="field-group" style={{ marginBottom: 0 }}>
           <div className="field-label-row">
             <label>Description (optional)</label>
-            <CharCount value={course.desc} max={L.courseDesc} />
+            <CharCount value={d.desc} max={L.courseDesc} />
           </div>
           <textarea
             rows={2}
-            value={course.desc}
+            value={d.desc}
             maxLength={L.courseDesc}
-            onChange={e => onChange(index, { ...course, desc: e.target.value })}
+            onChange={e => onChange({ ...d, desc: e.target.value })}
             placeholder="Ingredients and preparation"
           />
         </div>
-        <DishActs raw={course.raw} onRaw={raw => onChange(index, { ...course, raw })} />
-        <ProblemNote problem={problem} />
-        <CheckNotes at={course.id} />
+        <DishActs
+          raw={d.raw} onRaw={raw => onChange({ ...d, raw })}
+          index={index} count={count}
+          onMove={several ? onMove : undefined}
+          onTakeOff={several ? onTakeOff : undefined}
+        />
+        <CheckNotes at={at} />
       </div>
     </div>
   );
@@ -341,23 +360,14 @@ export default function CourseMenuEditorPage() {
     return { ...m, courses: renumber(courses), header: autoHeader ? headerFor(courses.length) : m.header };
   }
 
-  function handleCourseChange(index: number, updated: Course) {
-    setMenu(m => {
-      if (!m) return m;
-      const courses = [...m.courses];
-      courses[index] = updated;
-      return { ...m, courses };
-    });
-  }
-
   // The 2 / 3 / 4 picker at the top. Going down drops courses off the END
   // (use the arrows first to keep a different one) — confirm if they have text.
   function handleSetCount(target: number) {
     if (!menu || target === menu.courses.length) return;
     if (target < menu.courses.length) {
-      const dropped = menu.courses.slice(target).filter(c => c.title || c.desc);
+      const dropped = menu.courses.slice(target).flatMap(dishesOf).filter(d => d.title || d.desc);
       if (dropped.length && !confirm(
-        `Switch to ${target} courses?\n\nThis removes ${dropped.map(c => c.title || 'an unnamed course').join(' and ')} from the end of the menu.`
+        `Switch to ${target} courses?\n\nThis removes ${dropped.map(d => d.title || 'an unnamed dish').join(' and ')} from the end of the menu.`
       )) return;
     }
     setMenu(m => {
@@ -370,20 +380,41 @@ export default function CourseMenuEditorPage() {
 
   function handleMoveCourse(index: number, dir: -1 | 1) {
     if (index + dir >= 0 && index + dir < (menu?.courses.length ?? 0)) {
-      // The notes travel with their dish.
-      const a = `course-${index + 1}`, b = `course-${index + dir + 1}`;
-      check.moveNotes(id => id === a ? b : id === b ? a : id);
+      // The notes travel with their dishes.
+      const a = `course-${index + 1}-`, b = `course-${index + dir + 1}-`;
+      check.moveNotes(id => id.startsWith(a) ? b + id.slice(a.length) : id.startsWith(b) ? a + id.slice(b.length) : id);
     }
-    setMenu(m => {
-      if (!m) return m;
-      const j = index + dir;
-      if (j < 0 || j >= m.courses.length) return m;
-      const courses = [...m.courses];
-      [courses[index], courses[j]] = [courses[j], courses[index]];
-      return { ...m, courses: renumber(courses) };
-    });
+    setMenu(m => m && { ...m, courses: renumber(moveItem(m.courses, index, dir)) });
   }
 
+  // ── Choices inside a course ──
+  function setDishes(index: number, change: (dishes: Dish[]) => Dish[]) {
+    setMenu(m => m && { ...m, courses: m.courses.map((c, i) => i === index ? withDishes(c, change(dishesOf(c))) : c) });
+  }
+
+  function handleAddChoice(index: number) {
+    if (!menu || totalDishes(menu) >= MAX_DISHES || dishesOf(menu.courses[index]).length >= MAX_CHOICES) return;
+    setDishes(index, ds => [...ds, { title: '', desc: '' }]);
+  }
+
+  function handleMoveDish(index: number, d: number, by: -1 | 1) {
+    const a = dishAt(index, d), b = dishAt(index, d + by);
+    check.moveNotes(id => id === a ? b : id === b ? a : id);
+    setDishes(index, ds => moveItem(ds, d, by));
+  }
+
+  function handleTakeOff(index: number, d: number) {
+    if (!menu) return;
+    const all = dishesOf(menu.courses[index]);
+    if (all.length < 2) return;
+    if ((all[d].title || all[d].desc) && !confirm(`Take ${all[d].title ? `“${all[d].title}”` : 'this dish'} off the menu?`)) return;
+    // Notes on the dishes below it move up one.
+    check.moveNotes(id => {
+      for (let k = d; k < all.length; k++) if (id === dishAt(index, k)) return k === d ? null : dishAt(index, k - 1);
+      return id;
+    });
+    setDishes(index, ds => ds.filter((_, k) => k !== d));
+  }
 
   function handleClearAll() {
     if (!confirm('Clear the menu?\n\nThis blanks the price, description, every dish, and the add-on so you can start fresh. The number of courses and the footer stay.')) return;
@@ -392,7 +423,7 @@ export default function CourseMenuEditorPage() {
       ...m,
       price: '',
       description: '',
-      courses: m.courses.map(c => ({ ...c, title: '', desc: '', raw: false })),
+      courses: m.courses.map(c => ({ ...c, title: '', desc: '', raw: false, more: undefined })),
       addon: { title: '', price: '', desc: '' },
     });
   }
@@ -432,6 +463,7 @@ export default function CourseMenuEditorPage() {
 
   const showAddon = menu.addon.title !== '' || addonOpen;
   const n = menu.courses.length;
+  const total = totalDishes(menu);
 
   const saveStatusClass =
     saveStatus === 'saved'  ? 'save-status saved'  :
@@ -482,12 +514,16 @@ export default function CourseMenuEditorPage() {
                   role="radio"
                   aria-checked={n === c}
                   className={`course-count-btn ${n === c ? 'active' : ''}`}
+                  disabled={c > n && total + (c - n) > MAX_DISHES}
                   onClick={() => handleSetCount(c)}
                 >
                   {c} Courses
                 </button>
               ))}
             </div>
+            {n < 4 && total + (4 - n) > MAX_DISHES && (
+              <p className="big-note" style={{ margin: '-6px 2px 14px' }}>To add a course, take a dish off first. The page holds {MAX_DISHES}.</p>
+            )}
           </div>
 
           {/* Header + price + description */}
@@ -535,22 +571,48 @@ export default function CourseMenuEditorPage() {
           </BigSection>
 
           {/* Courses */}
-          <BigSection title="The Courses" count={`${n} courses`} status={needsFix('course-1', 'course-2', 'course-3', 'course-4')}>
-            <div className="dish-list">
-              {menu.courses.map((course, i) => (
-                <CourseCard
-                  key={i}
-                  course={course}
-                  index={i}
-                  count={n}
-                  flagged={flagged.has(course.id)}
-                  problem={problemFor(course.id)}
-                  onChange={handleCourseChange}
-                  onMove={handleMoveCourse}
-                />
-              ))}
-            </div>
-          </BigSection>
+          {menu.courses.map((course, i) => {
+            const dishes = dishesOf(course);
+            const full = total >= MAX_DISHES;
+            const courseFull = dishes.length >= MAX_CHOICES;
+            return (
+              <BigSection
+                key={i}
+                title={`Course ${ROMAN[i]}`}
+                problem={course.id}
+                count={dishes.length > 1 ? `${dishes.length} choices` : '1 dish'}
+                status={needsFix(course.id)}
+              >
+                <ProblemNote problem={problemFor(course.id)} />
+                <div className="dish-list">
+                  {dishes.map((d, k) => (
+                    <DishCard
+                      key={k}
+                      dish={d}
+                      at={dishAt(i, k)}
+                      label={dishes.length > 1 ? `Choice ${k + 1}` : `Course ${ROMAN[i]} dish`}
+                      index={k}
+                      count={dishes.length}
+                      onChange={next => setDishes(i, ds => ds.map((x, y) => y === k ? next : x))}
+                      onMove={by => handleMoveDish(i, k, by)}
+                      onTakeOff={() => handleTakeOff(i, k)}
+                    />
+                  ))}
+                </div>
+                <button type="button" className="add-choice" disabled={full || courseFull} onClick={() => handleAddChoice(i)}>
+                  {courseFull ? `${MAX_CHOICES} choices is the most for one course` : full ? `The menu is full (${MAX_DISHES} dishes)` : '+ Add another choice'}
+                </button>
+                <p className="big-note">
+                  &ldquo;Choose one&rdquo; prints by itself when a course has 2 or more dishes. {total} of {MAX_DISHES} dishes used on this menu.
+                </p>
+                <div className="course-move">
+                  <span style={{ marginRight: 'auto' }}>Move this whole course</span>
+                  <button type="button" className="dish-act" disabled={i === 0} onClick={() => handleMoveCourse(i, -1)}>Up</button>
+                  <button type="button" className="dish-act" disabled={i === n - 1} onClick={() => handleMoveCourse(i, 1)}>Down</button>
+                </div>
+              </BigSection>
+            );
+          })}
 
           {/* Add-on */}
           <BigSection

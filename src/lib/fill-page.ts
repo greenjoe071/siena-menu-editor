@@ -14,7 +14,7 @@
 export const FILL_PAGE_JS = `
 var SienaFillPage = (function () {
   var SHEET = 1056, ROOM = 36, STEP = 0.05;
-  // Tue-Wed and Left-Aligned Restaurant Weeks (--squeeze: 1): when the text runs
+  // Tue-Wed, Left-Aligned Restaurant Weeks and Generic Course (--squeeze: 1): when the text runs
   // long, tighten the spacing just enough (--s, 0 to 1) to fit the sheet.
   function squeeze(p) {
     if (getComputedStyle(p).getPropertyValue('--squeeze').trim() !== '1') return null;

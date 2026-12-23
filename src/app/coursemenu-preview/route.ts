@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/coursemenu-menu-store';
 import { renderCourseMenu, COURSEMENU_HANDOFF } from '@/lib/render-coursemenu-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ export async function GET(request: Request) {
   const liveScript = `<script>
 ${renderSrc}
 ${validateSrc}
+${FILL_PAGE_JS}
 var _cmTpl = ${safeTemplate};
 var _cmValidateTimer = null;
 
@@ -72,6 +74,7 @@ function _cmApplyUpdate(payload) {
   var page = document.querySelector('.page');
   var newPage = fresh.querySelector('.page');
   if (page && newPage) page.replaceWith(document.importNode(newPage, true));
+  SienaFillPage.fill();
 }
 
 window.addEventListener('message', function(e) {
@@ -83,11 +86,11 @@ window.addEventListener('message', function(e) {
     } catch(_) {}
   }
 });
-document.fonts.ready.then(function() { _cmRunValidate(); });
+document.fonts.ready.then(function() { SienaFillPage.fill(); _cmRunValidate(); });
 </script>
 <button class="preview-print-btn" onclick="window.print()">🖨 Print Menu</button>`;
 
-  html = html.replace('</body>', liveScript + '\n</body>');
+  html = html.replace('</body>', () => liveScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
   html = withPrintGuard(html, request.url, printWarnings('coursemenu', data));

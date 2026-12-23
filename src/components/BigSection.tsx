@@ -51,13 +51,14 @@ export function BigSection({ title, count, status, problem, show, onShow, openOn
   );
 }
 
-/** The row of buttons under a dish. Leave out `onRaw` / `onMove` to hide those buttons. */
-export function DishActs({ raw, onRaw, index = 0, count = 1, onMove }: {
+/** The row of buttons under a dish. Leave out `onRaw` / `onMove` / `onTakeOff` to hide those buttons. */
+export function DishActs({ raw, onRaw, index = 0, count = 1, onMove, onTakeOff }: {
   raw?: boolean;
   onRaw?: (raw: boolean) => void;
   index?: number;
   count?: number;
   onMove?: (by: -1 | 1) => void;
+  onTakeOff?: () => void;            // only for extra choices in a course
 }) {
   return (
     <div className="dish-acts">
@@ -76,6 +77,7 @@ export function DishActs({ raw, onRaw, index = 0, count = 1, onMove }: {
           <button type="button" className="dish-act" disabled={index === count - 1} onClick={() => onMove(1)}>Down</button>
         </>
       )}
+      {onTakeOff && <button type="button" className="dish-act" onClick={onTakeOff}>Take off</button>}
     </div>
   );
 }

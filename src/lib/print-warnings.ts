@@ -175,8 +175,9 @@ const CHECKS: Record<PrintMenuId, (d: Data, c: Checker) => void> = {
   coursemenu(d, c) {
     if (!has(d?.header)) c.out.push('The menu has no header (title)');
     c.prixFixe(d?.price);
-    (d?.courses ?? []).forEach((co: Data, i: number) => { if (!has(co?.title)) c.out.push(`Course ${i + 1} has no dish name`); });
-    c.list(d?.courses?.map((x: Data) => ({ name: x.title, desc: x.desc })), 'the courses', () => []);
+    const picks = (co: Data): Data[] => [co, ...(co?.more ?? [])];
+    (d?.courses ?? []).forEach((co: Data, i: number) => { if (!picks(co).some((x) => has(x?.title))) c.out.push(`Course ${i + 1} has no dish name`); });
+    c.list((d?.courses ?? []).flatMap(picks).map((x: Data) => ({ name: x?.title, desc: x?.desc })), 'the courses', () => []);
     if (has(d?.addon?.title) && !has(d?.addon?.price)) c.out.push(`The add-on ${q(d.addon.title)} has no price`);
   },
 };

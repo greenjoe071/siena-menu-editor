@@ -2090,7 +2090,15 @@ a.dd-chooser-card:hover {
 .big-show input { width: 17px; height: 17px; accent-color: #2f7d4f; cursor: pointer; }
 .big-sections textarea { field-sizing: content; min-height: 62px; }
 .big-note { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: #4d4030; }
-.dish-acts { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
+.dish-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 2px; }
+.add-choice {
+  display: block; width: 100%; margin-top: 12px; padding: 12px; border: 2px dashed #b8821e; border-radius: 8px;
+  background: #fff8e6; color: #6b4708; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.add-choice:hover:not(:disabled) { background: #f8e9c8; }
+.add-choice:disabled { border-color: #cfc3ad; background: #f4efe5; color: #6b5a44; cursor: default; }
+.add-choice:focus-visible { outline: 3px solid #b8821e; outline-offset: 2px; }
+.course-move { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; color: #4d4030; }
 .dish-act {
   background: #fff; color: #2a1a0e; border: 1.5px solid #c9a05a; border-radius: 6px;
   padding: 7px 12px; font-size: 13px; font-weight: 700; line-height: 1.1; cursor: pointer;

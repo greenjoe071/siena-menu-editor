@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/coursemenu-menu-store';
 import { renderCourseMenu, COURSEMENU_HANDOFF } from '@/lib/render-coursemenu-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
   const printScript = `<script>
 var _tpl = ${safeTemplate};
 ${renderSrc}
+${FILL_PAGE_JS}
 (function() {
   var raw = localStorage.getItem('siena-coursemenu-print-data');
   if (raw) {
@@ -34,13 +36,14 @@ ${renderSrc}
     } catch(_) {}
     localStorage.removeItem('siena-coursemenu-print-data');
   }
+  document.body.getBoundingClientRect(); // lay the new page out so its fonts start loading
   document.fonts.ready.then(function() {
-    setTimeout(function() { window.print(); }, 500);
+    setTimeout(function() { SienaFillPage.fill(); window.print(); }, 500);
   });
 })();
 </script>`;
 
-  html = html.replace('</body>', printScript + '\n</body>');
+  html = html.replace('</body>', () => printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
   html = withPrintGuard(html, request.url, printWarnings('coursemenu', data));

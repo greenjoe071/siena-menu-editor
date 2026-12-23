@@ -54,4 +54,24 @@ describe('Course menu snapshot', () => {
     expect(doc.querySelector('.addon-price')).toBeNull();
     expect(doc.querySelector('[data-text-id="addon-desc"]')).toBeNull();
   });
+
+  it('prints "choose one" only on courses with 2+ filled dishes', () => {
+    const d = seed();
+    d.courses[0].more = [{ title: '', desc: '' }];                                   // blank choice: still one dish
+    d.courses[1].more = [{ title: 'Second', desc: 'B', raw: true }, { title: 'Third', desc: '' }];
+    const doc = renderWith(d).window.document;
+    const body = (n) => doc.querySelector(`.course-body[data-course-slot="${n}"]`);
+    expect(doc.querySelectorAll('.choose').length).toBe(1);
+    expect(body(1).querySelector('.picks')).toBeNull();
+    expect([...body(2).querySelectorAll('.dish-name')].map((e) => e.textContent)).toEqual([d.courses[1].title, 'Second*', 'Third']);
+    expect(doc.querySelectorAll('.raw-note').length).toBe(1);
+  });
+
+  it('prints the extra choice when the first dish is blank', () => {
+    const d = seed();
+    d.courses[0] = { id: 'course-1', title: '', desc: '', more: [{ title: 'Only one', desc: 'X' }] };
+    const doc = renderWith(d).window.document;
+    expect(doc.querySelector('.choose')).toBeNull();
+    expect(doc.querySelector('[data-text-id="course-1-title"]').textContent).toBe('Only one');
+  });
 });
