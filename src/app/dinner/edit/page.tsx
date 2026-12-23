@@ -904,9 +904,13 @@ export default function DinnerDraftEditorPage() {
             </BigSection>
           </div>
 
-          <CheckBar />
-          <div className="editor-footer editor-footer--draft">
-            <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>{saveMsg || 'Auto-saves as you type'}</span>
+          <CheckBar>
+            {!isFix && (
+              <button title="Your draft becomes the active menu. Until then, the active menu stays as it is." className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
+            )}
+          </CheckBar>
+          <div className="editor-footer">
+            <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>{saveMsg || 'Auto-saves'}</span>
             <EarlierVersions
               apiPath={apiPath} previewBase="/preview" isFix={isFix}
               getEditorMenu={() => menuRef.current}
@@ -919,15 +923,6 @@ export default function DinnerDraftEditorPage() {
             >
               {check.busy ? 'Checking…' : isFix ? 'Print Menu' : 'Print Draft'}
             </button>
-            {!isFix && (
-              <button
-                className="btn-publish"
-                onClick={() => check.askOrGo('publish')}
-                disabled={publishing || check.busy}
-              >
-                {publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}
-              </button>
-            )}
           </div>
         </div>
 

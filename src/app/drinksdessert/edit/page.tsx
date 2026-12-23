@@ -699,7 +699,7 @@ export default function DrinksDessertEditorPage() {
           <CheckBar />
           <div className="editor-footer">
             <span className={saveStatusClass} style={{ flex: 1 }}>
-              {saveStatus === 'error' ? `⚠ ${saveMsg}` : fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves as you type')}
+              {saveStatus === 'error' ? `⚠ ${saveMsg}` : fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves')}
             </span>
             <span className="dd-print-label">Print:</span>
             <select ref={printSelectRef} className="dd-print-select" disabled={anyOverflow} defaultValue="">

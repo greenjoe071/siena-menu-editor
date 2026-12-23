@@ -611,13 +611,11 @@ export default function ArwEditorPage() {
 
         </div>{/* end editor-scroll */}
 
-        {!isFix && (
-          <div className="editor-footer editor-footer--publish">
-            <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-            <button className="btn-publish" onClick={askPublish} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
-          </div>
-        )}
-        <CheckBar />
+        <CheckBar>
+          {!isFix && (
+            <button title="Your draft becomes the active menu. Until then, the active menu stays as it is." className="btn-publish" onClick={askPublish} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
+          )}
+        </CheckBar>
         <div className="editor-footer">
           {!isFix && <button className="btn-new-week" onClick={handleClearAll}>Clear All</button>}
           <span className={saveStatusClass} style={{ flex: 1, marginLeft: isFix ? 0 : '8px' }}>
@@ -625,7 +623,7 @@ export default function ArwEditorPage() {
              saveStatus === 'saving' ? 'Saving…' :
              saveStatus === 'error'  ? `⚠ ${saveMsg}` :
              fitMsg ? `⚠ ${fitMsg} (your changes are saved)` :
-             'Auto-saves as you type'}
+             'Auto-saves'}
           </span>
           <EarlierVersions
             apiPath={apiPath} previewBase="/arw-preview" isFix={isFix}

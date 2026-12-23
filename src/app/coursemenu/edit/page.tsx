@@ -699,20 +699,18 @@ export default function CourseMenuEditorPage() {
 
         </div>{/* end editor-scroll */}
 
-        {!isFix && (
-          <div className="editor-footer editor-footer--publish">
-            <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-            <button className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
-          </div>
-        )}
-        <CheckBar />
+        <CheckBar>
+          {!isFix && (
+            <button title="Your draft becomes the active menu. Until then, the active menu stays as it is." className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
+          )}
+        </CheckBar>
         <div className="editor-footer">
           {!isFix && <button className="btn-new-week" onClick={handleClearAll}>Clear All</button>}
           <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>
             {saveStatus === 'saved'  ? '✓ Saved' :
              saveStatus === 'saving' ? 'Saving…' :
              saveStatus === 'error'  ? `⚠ ${saveMsg}` :
-             'Auto-saves as you type'}
+             'Auto-saves'}
           </span>
           <EarlierVersions
             apiPath={apiPath} previewBase="/coursemenu-preview" isFix={isFix}

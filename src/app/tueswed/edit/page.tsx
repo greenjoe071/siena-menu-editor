@@ -762,25 +762,17 @@ export default function TuewedEditorPage() {
         </div>{/* end editor-scroll */}
 
 
+        <CheckBar>
           {!isFix && (
-            <div className="editor-footer editor-footer--publish">
-              <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-              <button
-                className="btn-publish"
-                onClick={() => check.askOrGo('publish')}
-                disabled={publishing || check.busy}
-              >
-                {publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}
-              </button>
-            </div>
+            <button title="Your draft becomes the active menu. Until then, the active menu stays as it is." className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
           )}
-        <CheckBar />
+        </CheckBar>
         <div className="editor-footer">
           <span className={saveStatusClass} style={{ flex: 1, marginLeft: '8px' }}>
             {saveStatus === 'saved'  ? '✓ Saved' :
              saveStatus === 'saving' ? 'Saving…' :
              saveStatus === 'error'  ? `⚠ ${saveMsg}` :
-             'Auto-saves as you type'}
+             'Auto-saves'}
           </span>
           <EarlierVersions
             apiPath={apiPath} previewBase="/tueswed-preview" isFix={isFix}

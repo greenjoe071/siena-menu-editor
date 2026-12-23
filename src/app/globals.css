@@ -1373,12 +1373,6 @@ a.dd-chooser-card:hover {
   line-height: 1.45;
   padding: 10px 20px;
 }
-.editor-footer--draft {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
 .btn-discard-draft {
   background: transparent;
   color: var(--danger);
@@ -1406,23 +1400,6 @@ a.dd-chooser-card:hover {
 }
 .btn-publish:hover:not(:disabled) { background: #9a7a20; }
 .btn-publish:disabled { opacity: 0.6; cursor: default; }
-
-/* Dedicated publish bar above each editor's own footer */
-.editor-footer--publish {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  border-top: 1px solid var(--border);
-  background: #fbf4e0;
-}
-.publish-hint {
-  flex: 1;
-  min-width: 140px;
-  font-size: 12.5px;
-  color: #6b5410;
-  line-height: 1.4;
-}
 
 /* ── Drinks & Dessert editor extras ── */
 .dd-chip {
@@ -2041,11 +2018,16 @@ a.dd-chooser-card:hover {
 .pp-item-actions { display: flex; gap: 8px; margin: 6px 0 2px; }
 .pp-item-use { background: #2f7d32; color: #fff; border: none; border-radius: 7px; padding: 6px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .pp-item-keep { background: #fff; color: #4a3a26; border: 1.5px solid #c9b79a; border-radius: 7px; padding: 5px 11px; font-size: 14px; font-weight: 600; cursor: pointer; }
-.check-bar { padding: 12px 14px; border-top: 1px solid var(--border); background: #eef6ee; }
-.btn-check { width: 100%; background: #2f7d32; color: #fff; border: none; border-radius: 10px; padding: 14px; font-size: 18px; font-weight: 800; cursor: pointer; }
+.check-bar { flex-shrink: 0; padding: 8px 14px; border-top: 1px solid var(--border); background: #f6f1e6; }
+.check-row { display: flex; gap: 8px; }
+.check-row > button { flex: 1 1 0; min-width: 0; border: none; border-radius: 8px; padding: 9px 6px; font-size: 13px; line-height: 1.2; font-weight: 700; }
+.check-row > .btn-check { background: #2f7d32; color: #fff; cursor: pointer; }
+.check-row > .btn-publish { background: #8a6a12; color: #fff; }
+.check-row > .btn-publish:hover:not(:disabled) { background: #6b510c; }
 .btn-check:hover:not(:disabled) { background: #256528; }
 .btn-check:disabled { opacity: .7; cursor: progress; }
-.check-status { text-align: center; font-size: 13.5px; color: #2c4a2d; margin-top: 7px; line-height: 1.4; }
+.check-status { text-align: center; font-size: 13px; color: #2c4a2d; margin-top: 5px; line-height: 1.35; }
+.check-status:empty { display: none; }
 .check-status--off { color: #a02026; font-weight: 700; }
 /* What Check This Menu found, under each dish (MenuNotes.tsx) */
 .mn-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }

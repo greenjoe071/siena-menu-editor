@@ -441,21 +441,15 @@ export default function PrivateDiningEditorPage() {
           )}
         </div>
 
-        {mode === 'default' && (
-          <div className="editor-footer editor-footer--publish">
-            <span className="publish-hint">
-              {anyOverflow ? '⚠ Too long to fit — fix before publishing.' : 'Active menu is unchanged until you publish.'}
-            </span>
-            <button className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || anyOverflow || check.busy}>
-              {publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}
-            </button>
-          </div>
-        )}
 
-        <CheckBar />
+        <CheckBar note={anyOverflow ? '⚠ Too long to fit. Shorten it before publishing.' : undefined}>
+          {mode === 'default' && (
+            <button title="Your draft becomes the active menu. Until then, the active menu stays as it is." className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || anyOverflow || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
+          )}
+        </CheckBar>
         <div className="editor-footer">
           <span className={`save-status ${saveStatus}`} style={{ flex: 1 }}>
-            {saveStatus === 'error' ? `⚠ ${saveMsg}` : (saveMsg || 'Auto-saves as you type')}
+            {saveStatus === 'error' ? `⚠ ${saveMsg}` : (saveMsg || 'Auto-saves')}
           </span>
           {mode === 'default' && (
             <EarlierVersions

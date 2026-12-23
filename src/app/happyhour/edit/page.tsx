@@ -600,15 +600,13 @@ export default function HappyhourEditorPage() {
         </div>
 
 
+        <CheckBar>
           {!isFix && (
-            <div className="editor-footer editor-footer--publish">
-              <span className="publish-hint">You&rsquo;re editing a draft — the active menu is unchanged until you publish.</span>
-              <button className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
-            </div>
+            <button title="Your draft becomes the active menu. Until then, the active menu stays as it is." className="btn-publish" onClick={() => check.askOrGo('publish')} disabled={publishing || check.busy}>{publishing ? 'Publishing…' : check.busy ? 'Checking…' : 'Make This the Active Menu'}</button>
           )}
-        <CheckBar />
+        </CheckBar>
         <div className="editor-footer">
-          <span className={saveStatusClass}>{saveStatus !== 'error' && fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves as you type')}</span>
+          <span className={saveStatusClass}>{saveStatus !== 'error' && fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves')}</span>
           <EarlierVersions
             apiPath={apiPath} previewBase="/happyhour-preview" isFix={isFix}
             getEditorMenu={() => menuRef.current}
