@@ -13,6 +13,7 @@
  *     eventDate: string,
  *     logoUrl: string | null,        // data URL or /images/... path, or null
  *     extraCount: 0 | 1 | 2,         // drives tier + warning note
+ *     raw_warning?: string,          // blank = standard raw-food wording
  *     courses: [ { label: string, dishes: [ { name: string, desc?: string } ] } ]
  *   }
  * `courses` must already have any extraItems merged in (see mergeCourseDishes) —
@@ -65,6 +66,9 @@
     });
   }
 
+  // Same wording as the Dinner menu. Prints only when a dish has raw: true.
+  var RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
+
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
   function render(document, data) {
@@ -97,6 +101,7 @@
     var courseGroupTpl = document.getElementById('course-group-template');
     var dishTpl = document.getElementById('dish-template');
 
+    var anyRaw = false;
     (data.courses || []).forEach(function (course) {
       var groupFrag = courseGroupTpl.content
         ? courseGroupTpl.content.cloneNode(true)
@@ -109,7 +114,19 @@
           ? dishTpl.content.cloneNode(true)
           : document.importNode(dishTpl.content, true);
         var dishEl = dishFrag.querySelector('.dish');
-        dishEl.querySelector('.dish-name').textContent = dish.name;
+        var nameEl = dishEl.querySelector('.dish-name');
+        nameEl.textContent = dish.name;
+        // Raw / undercooked: * right after the dish name.
+        if (dish.raw && String(dish.name || '').trim()) {
+          anyRaw = true;
+          if (!/\*\s*$/.test(dish.name)) {
+            nameEl.textContent = String(dish.name).trim();
+            var star = document.createElement('span');
+            star.className = 'raw-star';
+            star.textContent = '*';
+            nameEl.appendChild(star);
+          }
+        }
         var descEl = dishEl.querySelector('.dish-desc');
         if (dish.desc) {
           descEl.textContent = dish.desc;
@@ -121,6 +138,16 @@
 
       courseList.appendChild(groupEl);
     });
+
+    // One note at the bottom when any dish is marked.
+    var oldNote = page.querySelector('.raw-note');
+    if (oldNote) oldNote.remove();
+    if (anyRaw) {
+      var note = document.createElement('div');
+      note.className = 'raw-note';
+      note.textContent = String(data.raw_warning || '').trim() || RAW_WARNING;
+      page.querySelector('.menu-footer').appendChild(note);
+    }
   }
 
   /**

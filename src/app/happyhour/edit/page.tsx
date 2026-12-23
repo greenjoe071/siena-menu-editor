@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import { BigSection } from '@/components/BigSection';
+import { BigSection, DishActs, RawNoteField } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
 import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
@@ -16,7 +16,7 @@ import { printProblems } from '@/lib/print-warnings';
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface HhSpecial  { id: string; price: string; label: string; }
-interface SmallPlate { id: string; name: string; price: string; desc: string; }
+interface SmallPlate { id: string; name: string; price: string; desc: string; raw?: boolean; }
 interface Cocktail   { id: string; name: string; hh_price: string; reg_price: string; desc: string; floater: string; }
 interface Wine       { id: string; name: string; glass_price: string; bottle_price: string; }
 interface Beer       { id: string; name: string; price: string; }
@@ -29,6 +29,7 @@ interface MenuData {
   wines:        Wine[];
   beers:        Beer[];
   promo:        Promo;
+  raw_warning?: string;              // blank/missing = the standard wording
 }
 
 interface BackupEntry { key: string; ts: number; label: string; }
@@ -137,7 +138,7 @@ function SmallPlateRow({ item, onChange }: {
   return (
     <div className="dish-row" data-problem={`plate-${item.id}`}>
       <div className="dish-row-header">
-        <span className="dish-name-preview">{item.name || '(unnamed)'}</span>
+        <span className="dish-name-preview">{item.name || '(unnamed)'}{item.raw ? ' *' : ''}</span>
       </div>
       <div className="dish-fields">
         <div className="dish-field-row" style={{ gap: '12px' }}>
@@ -171,6 +172,7 @@ function SmallPlateRow({ item, onChange }: {
             style={{ resize: 'vertical', fontFamily: 'inherit', fontSize: 'inherit' }}
           />
         </div>
+        <DishActs raw={item.raw} onRaw={raw => onChange({ ...item, raw })} />
         <CheckNotes at={`plate-${item.id}`} />
       </div>
     </div>
@@ -588,6 +590,11 @@ export default function HappyhourEditorPage() {
               />
             </div>
             <CheckNotes at="promo" />
+          </BigSection>
+
+          {/* Raw-food note */}
+          <BigSection title="Fine Print" problem="footer">
+            <RawNoteField value={menu.raw_warning} onChange={v => setMenu(m => m && { ...m, raw_warning: v })} />
           </BigSection>
 
         </div>

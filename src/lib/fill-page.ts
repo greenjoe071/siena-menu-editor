@@ -14,11 +14,26 @@
 export const FILL_PAGE_JS = `
 var SienaFillPage = (function () {
   var SHEET = 1056, ROOM = 36, STEP = 0.05;
+  // Tue-Wed (--squeeze: 1): when the text runs long, tighten the spacing just
+  // enough (--s, 0 to 1) that the title keeps clear of the Tuesdays Only box.
+  function squeeze(p) {
+    if (getComputedStyle(p).getPropertyValue('--squeeze').trim() !== '1') return null;
+    for (var s = 0; s <= 1.001; s += STEP) {
+      p.style.setProperty('--s', s.toFixed(2));
+      var was = p.style.height;
+      p.style.height = 'auto';
+      var h = p.getBoundingClientRect().height;
+      p.style.height = was;
+      if (h <= SHEET - 24) break;
+    }
+    if (s === 0) p.style.removeProperty('--s');
+    return null;
+  }
   function fill() {
     var p = document.querySelector('.page');
     if (!p) return null;
-    p.style.removeProperty('--g'); p.style.removeProperty('--d');
-    if (!p.classList.contains('no-weekly')) return null;
+    p.style.removeProperty('--g'); p.style.removeProperty('--d'); p.style.removeProperty('--s');
+    if (!p.classList.contains('no-weekly')) return squeeze(p);
     // Already squeezing to fit (Weekend's v-* steps)? Then there is nothing to fill.
     if (/(^| )v-/.test(p.className)) return 0;
     var descs = [].slice.call(p.querySelectorAll('.dish-desc'));

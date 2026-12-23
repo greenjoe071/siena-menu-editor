@@ -13,6 +13,34 @@
   }
 })(typeof self !== 'undefined' ? self : this, function () {
 
+  // Same wording as the Dinner menu. Prints only when a dish has raw: true.
+  var RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
+
+  // Raw / undercooked: * right after the dish name.
+  function addStar(doc, textId, item) {
+    if (!item || !item.raw || !String(item.name || '').trim() || /\*\s*$/.test(item.name)) return;
+    var el = doc.querySelector('[data-text-id="' + textId + '"]');
+    if (!el) return;
+    el.textContent = String(item.name).trim();
+    var star = doc.createElement('span');
+    star.className = 'raw-star';
+    star.textContent = '*';
+    el.appendChild(star);
+  }
+
+  // One note at the bottom when any dish is marked. The live preview renders
+  // onto the same page again and again, so the old note always goes first.
+  function renderRawNote(doc, data, items) {
+    var old = doc.querySelector('.raw-note');
+    if (old) old.remove();
+    if (!items.some(function (d) { return d && d.raw && String(d.name || '').trim(); })) return;
+    var note = doc.createElement('div');
+    note.className = 'raw-note';
+    note.textContent = String(data.raw_warning || '').trim() || RAW_WARNING;
+    var foot = doc.querySelector('.footnote');
+    if (foot) foot.parentNode.insertBefore(note, foot.nextSibling);
+  }
+
   function setText(doc, id, value) {
     var el = doc.querySelector('[data-text-id="' + id + '"]');
     if (el) el.textContent = value || '';
@@ -105,6 +133,7 @@
     ids.forEach(function (id) {
       var d = byId[id] || {};
       setText(doc, id + '-name', d.name);
+      addStar(doc, id + '-name', d);
       setText(doc, id + '-desc', d.desc);
       fixOrphans(doc, id + '-desc', 3);
       var upWrap = doc.querySelector('[data-upcharge-wrap="' + id + '"]');
@@ -213,6 +242,10 @@
     fillItems(document, courses.antipasti, ANTIPASTI_IDS);
     fillItems(document, courses.entree, ENTREE_IDS);
     fillItems(document, courses.dolci, DOLCI_IDS);
+
+    renderRawNote(document, data, ['antipasti', 'entree', 'dolci'].reduce(function (all, k) {
+      return all.concat((courses[k] && courses[k].items) || []);
+    }, []));
 
     layoutCourse(document, 'antipasti', 2, ANTIPASTI_IDS);
     layoutCourse(document, 'entree', 2, ENTREE_IDS);

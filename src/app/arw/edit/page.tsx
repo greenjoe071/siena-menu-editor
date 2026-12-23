@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import { BigSection } from '@/components/BigSection';
+import { BigSection, DishActs, RawNoteField } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
 import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
@@ -20,6 +20,7 @@ interface ArwItem {
   name: string;
   desc: string;
   upcharge: string;
+  raw?: boolean;   // raw / undercooked: * after the name + the note at the bottom
 }
 
 interface ArwCourse {
@@ -40,6 +41,7 @@ interface ArwMenuData {
     entree: ArwCourse;
     dolci: ArwCourse;
   };
+  raw_warning?: string;   // blank/missing = the standard wording
 }
 
 type ArwStyle = 'classic' | 'left-aligned';
@@ -130,14 +132,14 @@ function ItemSlotCard({
   function clearSlot() {
     if (isEmpty) return;
     if (!confirm(`Remove "${item.name}" from the menu?\n\nThis clears the slot. The dish grid will reflow automatically.`)) return;
-    onChange({ ...item, name: '', desc: '', upcharge: '' });
+    onChange({ ...item, name: '', desc: '', upcharge: '', raw: false });
   }
 
   return (
     <div className="dish-row" data-problem={`dish-${item.id}`}>
       <div className="dish-row-header">
         <span className="dish-name-preview">
-          Slot {index + 1}{isEmpty ? ' — empty' : ''}
+          Slot {index + 1}{isEmpty ? ' — empty' : ''}{item.raw && !isEmpty ? ' *' : ''}
         </span>
         {!isEmpty && (
           <button className="btn-remove-dish" title="Clear this slot" onClick={clearSlot}>×</button>
@@ -181,6 +183,7 @@ function ItemSlotCard({
             placeholder="Ingredients"
           />
         </div>
+        <DishActs raw={item.raw} onRaw={raw => onChange({ ...item, raw })} />
         <CheckNotes at={`dish-${item.id}`} />
       </div>
     </div>
@@ -456,7 +459,7 @@ export default function ArwEditorPage() {
       if (!m) return m;
       const courses = { ...m.courses };
       for (const c of COURSES) {
-        courses[c.key] = { items: m.courses[c.key].items.map(it => ({ ...it, name: '', desc: '', upcharge: '' })) };
+        courses[c.key] = { items: m.courses[c.key].items.map(it => ({ ...it, name: '', desc: '', upcharge: '', raw: false })) };
       }
       return { ...m, courses };
     });
@@ -600,6 +603,11 @@ export default function ArwEditorPage() {
               onItemChange={handleItemChange}
             />
           ))}
+
+          {/* Raw-food note */}
+          <BigSection title="Fine Print" problem="footer">
+            <RawNoteField value={menu.raw_warning} onChange={v => setMenu(m => m && { ...m, raw_warning: v })} />
+          </BigSection>
 
         </div>{/* end editor-scroll */}
 

@@ -33,6 +33,7 @@ const ArwItemSchema = z.object({
   name:     z.string().max(L.name),
   desc:     z.string().max(L.desc),
   upcharge: z.string().max(L.upcharge),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 export type ArwItem = z.infer<typeof ArwItemSchema>;
@@ -64,6 +65,7 @@ export const ArwMenuSchema = z.object({
     entree:    courseSchema(8),
     dolci:     courseSchema(3),
   }),
+  raw_warning: z.string().max(240).optional(),   // blank/missing = standard wording
 }).superRefine((data, ctx) => {
   noBannedWord(data.subtitle, ctx, ['subtitle']);
   noBannedWord(data.cocktail.name, ctx, ['cocktail', 'name']);

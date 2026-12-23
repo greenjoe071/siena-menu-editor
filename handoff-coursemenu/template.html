@@ -32,6 +32,13 @@ body{font-family:'Montserrat',sans-serif;background:#fff;color:#111;-webkit-prin
 .footnotes{margin-top:16pt;padding-top:10pt;text-align:center}
 .footnote{font:500 9.5pt/1.4 'Montserrat',sans-serif;letter-spacing:.06em;color:#555}
 .footnote strong{color:#111;font-weight:700}
+/* Raw / undercooked: * after the dish name + one note at the bottom (render.js adds both).
+   The spacing below tightens by the note's own height, so marking a dish costs no room. */
+.raw-star{position:absolute;margin-left:1.5pt}
+.raw-note{margin-top:6pt;text-align:center;font:500 8.5pt/1.35 'Montserrat',sans-serif;color:#555;text-wrap:balance}
+.page:has(.raw-note) .footnotes{margin-top:8pt;padding-top:4pt}
+.page:has(.raw-note) .hero{padding-bottom:2pt;margin-bottom:5pt}
+.page:has(.raw-note) .course-body{padding-top:3pt}
 </style>
 </head>
 <body>

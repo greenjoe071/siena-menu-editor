@@ -89,7 +89,14 @@
     }
 
     // Authoritative overflow signal: page scrollHeight vs clientHeight.
-    const overflowPx = Math.max(0, page.scrollHeight - page.clientHeight);
+    // Natural height too: the two columns can run into the footer lines while
+    // the page box itself still looks like it fits (a few px of slack is fine).
+    const was = page.style.height;
+    page.style.height = 'auto';
+    const natural = page.getBoundingClientRect().height;
+    page.style.height = was;
+    const spill = Math.ceil(natural - page.getBoundingClientRect().height - 8);
+    const overflowPx = Math.max(0, page.scrollHeight - page.clientHeight, spill);
     const fits = overflowPx === 0;
 
     // Diagnostic: measure each column's sections so we can name the

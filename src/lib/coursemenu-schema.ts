@@ -25,6 +25,7 @@ const CourseSchema = z.object({
   id:    z.enum(['course-1', 'course-2', 'course-3', 'course-4']),
   title: z.string().max(L.courseTitle),
   desc:  z.string().max(L.courseDesc),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 export const CourseMenuSchema = z.object({
@@ -41,6 +42,7 @@ export const CourseMenuSchema = z.object({
     enabled:     z.boolean(),
     policy_line: z.string().max(L.policyLine),
   }),
+  raw_warning: z.string().max(240).optional(),   // blank/missing = standard wording
 });
 
 export type CourseMenuData = z.infer<typeof CourseMenuSchema>;

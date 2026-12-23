@@ -61,7 +61,13 @@
       issues.push({ code: 'desc-overflow', section: 'description', message: 'The description must fit on one line — shorten it.' });
     }
 
-    var overflowPx = Math.max(0, page.scrollHeight - page.clientHeight);
+    // Natural height too: the flexible middle can run into the policy line or
+    // the raw-food note while the page box itself still looks like it fits.
+    var was = page.style.height;
+    page.style.height = 'auto';
+    var natural = page.getBoundingClientRect().height;
+    page.style.height = was;
+    var overflowPx = Math.max(0, page.scrollHeight - page.clientHeight, Math.ceil(natural - page.getBoundingClientRect().height));
     var sections = {}, worstSection = null, worstH = 0;
     var els = root.querySelectorAll('[data-section-id]');
     for (var i = 0; i < els.length; i++) {

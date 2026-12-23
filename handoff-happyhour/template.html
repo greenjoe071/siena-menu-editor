@@ -244,6 +244,15 @@ body {
   font-family: 'Playfair Display', serif; font-style: italic; font-size: 10.5pt;
   color: var(--muted); margin-top: 3pt;
 }
+/* Raw / undercooked: * after the dish name + one note at the bottom (render.js adds both).
+   The spacing below tightens by the note's own height, so marking a dish costs no room. */
+.raw-star{margin-left:1.5pt}
+.raw-note{margin-top:3pt;font-size:8.5pt;font-weight:500;line-height:1.35;color:#555;text-wrap:balance}
+.page:has(.raw-note) .masthead{padding-bottom:4pt}
+.page:has(.raw-note) .hh-strip{margin-top:17pt}
+.page:has(.raw-note) .body-grid{padding-top:18pt}
+.page:has(.raw-note) .body-grid::before{top:18pt}
+.page:has(.raw-note) .footer{margin-top:8pt;padding-top:7pt}
 </style>
 </head>
 <body>

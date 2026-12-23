@@ -35,6 +35,34 @@
 
   function isFilled(v) { return v != null && String(v).trim() !== ''; }
 
+  // Same wording as the Dinner menu. Prints only when a dish has raw: true.
+  var RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
+
+  // Raw / undercooked: * right after the dish name.
+  function addStar(doc, textId, item) {
+    if (!item || !item.raw || !String(item.title || '').trim() || /\*\s*$/.test(item.title)) return;
+    var el = doc.querySelector('[data-text-id="' + textId + '"]');
+    if (!el) return;
+    el.textContent = String(item.title).trim();
+    var star = doc.createElement('span');
+    star.className = 'raw-star';
+    star.textContent = '*';
+    el.appendChild(star);
+  }
+
+  // One note at the bottom when any dish is marked. The live preview renders
+  // onto the same page again and again, so the old note always goes first.
+  function renderRawNote(doc, data, items) {
+    var old = doc.querySelector('.raw-note');
+    if (old) old.remove();
+    if (!items.some(function (d) { return d && d.raw && String(d.title || '').trim(); })) return;
+    var note = doc.createElement('div');
+    note.className = 'raw-note';
+    note.textContent = String(data.raw_warning || '').trim() || RAW_WARNING;
+    var page = doc.querySelector('.page');
+    if (page) page.appendChild(note);
+  }
+
   function setText(doc, textId, value, allowHtml) {
     var els = doc.querySelectorAll('[data-text-id="' + textId + '"]');
     for (var i = 0; i < els.length; i++) {
@@ -54,6 +82,7 @@
       var c = list[slot - 1];
       if (!c) { removeAll(doc, '[data-course-slot="' + slot + '"]'); continue; }
       setText(doc, 'course-' + slot + '-title', isFilled(c.title) ? c.title : '');
+      addStar(doc, 'course-' + slot + '-title', c);
       if (isFilled(c.desc)) setText(doc, 'course-' + slot + '-desc', c.desc);
       else removeAll(doc, '[data-text-id="course-' + slot + '-desc"]');
     }
@@ -91,6 +120,7 @@
     renderCourses(doc, data.courses);
     renderAddon(doc, data.addon);
     renderFooter(doc, data.footer);
+    renderRawNote(doc, data, Array.isArray(data.courses) ? data.courses.slice(0, MAX_COURSES) : []);
   }
 
   return { render: render, MIN_COURSES: MIN_COURSES, MAX_COURSES: MAX_COURSES };

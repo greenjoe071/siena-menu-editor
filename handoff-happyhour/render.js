@@ -107,6 +107,34 @@
     if (!any) el.appendChild(doc.createTextNode(str));
   }
 
+  // Same wording as the Dinner menu. Prints only when a dish has raw: true.
+  var RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
+
+  // Raw / undercooked: * right after the dish name.
+  function addStar(doc, textId, item) {
+    if (!item || !item.raw || !String(item.name || '').trim() || /\*\s*$/.test(item.name)) return;
+    var el = doc.querySelector('[data-text-id="' + textId + '"]');
+    if (!el) return;
+    el.textContent = String(item.name).trim();
+    var star = doc.createElement('span');
+    star.className = 'raw-star';
+    star.textContent = '*';
+    el.appendChild(star);
+  }
+
+  // One note at the bottom when any dish is marked. The live preview renders
+  // onto the same page again and again, so the old note always goes first.
+  function renderRawNote(doc, data, items) {
+    var old = doc.querySelector('.raw-note');
+    if (old) old.remove();
+    if (!items.some(function (d) { return d && d.raw && String(d.name || '').trim(); })) return;
+    var note = doc.createElement('div');
+    note.className = 'raw-note';
+    note.textContent = String(data.raw_warning || '').trim() || RAW_WARNING;
+    var policy = doc.querySelector('.footer .policy');
+    if (policy) policy.parentNode.insertBefore(note, policy.nextSibling);
+  }
+
   // ── item renderers ────────────────────────────────────────────────
 
   function renderHhSpecial(doc, item) {
@@ -120,6 +148,7 @@
     setText(doc, item.id + '-name',  isFilled(item.name)  ? item.name  : '');
     setText(doc, item.id + '-price', isFilled(item.price) ? item.price : '');
     setText(doc, item.id + '-desc',  isFilled(item.desc)  ? item.desc  : '');
+    addStar(doc, item.id + '-name', item);
   }
 
   function renderBeer(doc, item) {
@@ -170,6 +199,7 @@
     renderEach(doc, data.wines,        renderWine);
     renderEach(doc, data.beers,        renderBeer);
     renderPromo(doc, data.promo);
+    renderRawNote(doc, data, data.small_plates || []);
   }
 
   return { render };

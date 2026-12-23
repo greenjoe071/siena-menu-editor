@@ -9,11 +9,12 @@ export interface PrivateDiningRenderData {
   eventDate: string;
   logoUrl: string | null;
   extraCount: number;
-  courses: Array<{ label: string; dishes: Array<{ name: string; desc?: string }> }>;
+  courses: Array<{ label: string; dishes: Array<{ name: string; desc?: string; raw?: boolean }> }>;
+  raw_warning?: string;
 }
 
 interface AlternateLike {
-  extraItems: Array<{ courseIndex: number; name: string; desc?: string }>;
+  extraItems: Array<{ courseIndex: number; name: string; desc?: string; raw?: boolean }>;
 }
 
 interface PrivateDiningRenderer {
@@ -43,7 +44,7 @@ async function loadRenderer(): Promise<PrivateDiningRenderer> {
 // here; they're print-time-only fields the client fills in from the editor's
 // localStorage bridge, same pattern as every other menu.
 export async function buildPrivateDiningRenderData(
-  menu: { courses: PrivateDiningRenderData['courses'] },
+  menu: { courses: PrivateDiningRenderData['courses']; raw_warning?: string },
   alternate: AlternateLike | null,
 ): Promise<PrivateDiningRenderData> {
   const renderer = await loadRenderer();
@@ -53,6 +54,7 @@ export async function buildPrivateDiningRenderData(
     logoUrl: null,
     extraCount: renderer.extraItemCount(alternate),
     courses: renderer.buildCourses(menu, alternate),
+    raw_warning: menu.raw_warning,
   };
 }
 

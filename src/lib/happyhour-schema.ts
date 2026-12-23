@@ -16,6 +16,7 @@ const SmallPlateSchema = z.object({
   name:  z.string().min(1).max(60),
   price: z.string().min(1).max(8),   // stored as "$6", "$10"
   desc:  z.string().min(1).max(240),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 const CocktailSchema = z.object({
@@ -54,6 +55,7 @@ export const HappyhourMenuSchema = z.object({
   wines:        z.array(WineSchema).length(8),
   beers:        z.array(BeerSchema).length(10),
   promo:        PromoSchema,
+  raw_warning: z.string().max(240).optional(),   // blank/missing = standard wording
 });
 
 export type HappyhourMenuData = z.infer<typeof HappyhourMenuSchema>;

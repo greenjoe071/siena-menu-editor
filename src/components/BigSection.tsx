@@ -89,8 +89,8 @@ export function moveItem<T>(list: T[], index: number, by: number): T[] {
   return next;
 }
 
-// Same wording as Dinner. Must match RAW_WARNING in handoff-monday,
-// handoff-tueswed and handoff-weekend render.js.
+// Same wording as Dinner. Must match RAW_WARNING in render.js of handoff-monday,
+// -tueswed, -weekend, -happyhour, -arw, -coursemenu and -privatedining.
 export const RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
 export const RAW_WARNING_MAX = 240;
 

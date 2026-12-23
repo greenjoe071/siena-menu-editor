@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import { BigSection } from '@/components/BigSection';
+import { BigSection, DishActs, RawNoteField } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
 import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
@@ -15,10 +15,10 @@ import { printProblems } from '@/lib/print-warnings';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
-interface Dish { name: string; desc?: string; }
+interface Dish { name: string; desc?: string; raw?: boolean; }
 interface Course { label: string; dishes: Dish[]; }
-interface DefaultMenu { label: string; internalPriceRef: string; courses: Course[]; }
-interface ExtraItem { courseIndex: number; name: string; desc?: string; }
+interface DefaultMenu { label: string; internalPriceRef: string; courses: Course[]; raw_warning?: string; }
+interface ExtraItem { courseIndex: number; name: string; desc?: string; raw?: boolean; }
 interface Alternate { id: string; name: string; extraItems: ExtraItem[]; }
 
 interface ValidateReport { fits: boolean; overflowPx?: number; tier?: string; titleWrapped?: boolean; error?: string; }
@@ -68,7 +68,7 @@ function DishEditor({
   return (
     <div className="dish-row" data-problem={at}>
       <div className="dish-row-header">
-        <span className="dish-name-preview">{dish.name || '(new dish)'}</span>
+        <span className="dish-name-preview">{dish.name || '(new dish)'}{dish.raw ? ' *' : ''}</span>
         <button className="btn-remove-dish" title="Remove" onClick={onRemove}>×</button>
       </div>
       <div className="dish-fields">
@@ -80,6 +80,7 @@ function DishEditor({
           <label>Description (optional)</label>
           <textarea rows={2} value={dish.desc ?? ''} onChange={(e) => onChange({ ...dish, desc: e.target.value })} placeholder="e.g. Assorted young greens with truffle vinaigrette" />
         </div>
+        <DishActs raw={dish.raw} onRaw={(raw) => onChange({ ...dish, raw })} />
         <CheckNotes at={at} />
       </div>
     </div>
@@ -99,6 +100,7 @@ export default function PrivateDiningEditorPage() {
   const [defaultMenu, setDefaultMenu] = useState<DefaultMenu | null>(null); // the draft, editable in default mode
   const [alternate, setAlternate] = useState<Alternate | null>(null);
   const [menuLabel, setMenuLabel] = useState('');
+  const [baseRawNote, setBaseRawNote] = useState<string | undefined>(); // alternates print the default menu's raw-food note
 
   const [eventTitle, setEventTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
@@ -143,6 +145,7 @@ export default function PrivateDiningEditorPage() {
       const current = await currentRes.json();
       setMenuLabel(current.label);
       setBaseCourses(current.courses);
+      setBaseRawNote(current.raw_warning);
 
       if (mode === 'default') {
         const draftRes = await fetch(`/api/privatedining/${menuId}/draft`);
@@ -168,7 +171,10 @@ export default function PrivateDiningEditorPage() {
     ? (defaultMenu?.courses ?? [])
     : mergeCourses(baseCourses ?? [], alternate?.extraItems ?? []);
 
-  const renderPayload = { eventTitle, eventDate, logoUrl, extraCount, courses };
+  const renderPayload = {
+    eventTitle, eventDate, logoUrl, extraCount, courses,
+    raw_warning: mode === 'default' ? defaultMenu?.raw_warning : baseRawNote,
+  };
   const debouncedPayload = useDebounce(renderPayload, 400);
   const debouncedEditable = useDebounce(mode === 'default' ? defaultMenu : alternate, 500);
 
@@ -399,6 +405,12 @@ export default function PrivateDiningEditorPage() {
                 <button className="btn-add-dish" onClick={() => addDish(ci)}>+ Add dish</button>
             </BigSection>
           ))}
+
+          {mode === 'default' && defaultMenu && (
+            <BigSection title="Fine Print" problem="footer">
+              <RawNoteField value={defaultMenu.raw_warning} onChange={v => setDefaultMenu(m => m && { ...m, raw_warning: v })} />
+            </BigSection>
+          )}
 
           {mode === 'alternate' && (baseCourses ?? []).map((course, ci) => {
             const extras = alternate?.extraItems.map((item, idx) => ({ item, idx })).filter((x) => x.item.courseIndex === ci) ?? [];

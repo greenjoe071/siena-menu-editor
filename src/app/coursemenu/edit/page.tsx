@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import { BigSection } from '@/components/BigSection';
+import { BigSection, DishActs, RawNoteField } from '@/components/BigSection';
 import ProblemPopup, { ProblemNote, type Problem } from '@/components/ProblemPopup';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
@@ -25,6 +25,7 @@ interface Course {
   id: CourseId;
   title: string;
   desc: string;
+  raw?: boolean;   // raw / undercooked: * after the name + the note at the bottom
 }
 
 interface CourseMenuData {
@@ -34,6 +35,7 @@ interface CourseMenuData {
   courses: Course[];
   addon: { title: string; price: string; desc: string };
   footer: { enabled: boolean; policy_line: string };
+  raw_warning?: string;   // blank/missing = the standard wording
 }
 
 interface ValidateIssue { code: string; section: string | null; message: string }
@@ -178,7 +180,7 @@ function CourseCard({ course, index, count, flagged, problem, onChange, onMove }
     <div className="dish-row" data-problem={course.id} style={flagged ? { outline: '3px solid #c0392b', outlineOffset: '2px' } : undefined}>
       <div className="dish-row-header">
         <span className="dish-name-preview">
-          {ROMAN[index]} — {course.title || 'Course ' + ROMAN[index]}
+          {ROMAN[index]} — {course.title || 'Course ' + ROMAN[index]}{course.raw ? ' *' : ''}
         </span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: '2px' }}>
           <button
@@ -221,6 +223,7 @@ function CourseCard({ course, index, count, flagged, problem, onChange, onMove }
             placeholder="Ingredients and preparation"
           />
         </div>
+        <DishActs raw={course.raw} onRaw={raw => onChange(index, { ...course, raw })} />
         <ProblemNote problem={problem} />
         <CheckNotes at={course.id} />
       </div>
@@ -389,7 +392,7 @@ export default function CourseMenuEditorPage() {
       ...m,
       price: '',
       description: '',
-      courses: m.courses.map(c => ({ ...c, title: '', desc: '' })),
+      courses: m.courses.map(c => ({ ...c, title: '', desc: '', raw: false })),
       addon: { title: '', price: '', desc: '' },
     });
   }
@@ -598,6 +601,11 @@ export default function CourseMenuEditorPage() {
               />
             </div>
             <CheckNotes at="addon" />
+          </BigSection>
+
+          {/* Raw-food note — its own section: it still prints when Fine Print is off */}
+          <BigSection title="Raw-Food Note" problem="raw-note">
+            <RawNoteField value={menu.raw_warning} onChange={v => setMenu(m => m && { ...m, raw_warning: v })} />
           </BigSection>
 
           {/* Footer */}

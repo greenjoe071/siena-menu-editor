@@ -21,6 +21,7 @@ export type PrivateDiningMenuId = (typeof PRIVATEDINING_MENU_IDS)[number];
 const DishSchema = z.object({
   name: z.string().min(1, 'Dish name is required').max(L.dishName),
   desc: z.string().max(L.dishDesc).optional().default(''),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 const CourseSchema = z.object({
@@ -34,6 +35,7 @@ export const PrivateDiningMenuSchema = z.object({
   label: z.string().min(1).max(L.menuLabel),
   internalPriceRef: z.string().max(L.priceRef),
   courses: z.array(CourseSchema),
+  raw_warning: z.string().max(240).optional(),   // blank/missing = standard wording
 });
 export type PrivateDiningMenuData = z.infer<typeof PrivateDiningMenuSchema>;
 
@@ -43,6 +45,7 @@ const ExtraItemSchema = z.object({
   courseIndex: z.number().int().min(0),
   name: z.string().min(1, 'Dish name is required').max(L.dishName),
   desc: z.string().max(L.dishDesc).optional().default(''),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 export const AlternateSchema = z.object({
