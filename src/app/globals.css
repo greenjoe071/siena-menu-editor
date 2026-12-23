@@ -2035,8 +2035,29 @@ a.dd-chooser-card:hover {
 .pp-item-actions { display: flex; gap: 8px; margin: 6px 0 2px; }
 .pp-item-use { background: #2f7d32; color: #fff; border: none; border-radius: 7px; padding: 6px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .pp-item-keep { background: #fff; color: #4a3a26; border: 1.5px solid #c9b79a; border-radius: 7px; padding: 5px 11px; font-size: 14px; font-weight: 600; cursor: pointer; }
-.btn-spell { background: #fffaf0; color: #6b4510; border: 1px solid #b8821e; border-radius: 6px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; margin-right: 8px; }
-.btn-spell:disabled { opacity: .6; cursor: progress; }
+.check-bar { padding: 12px 14px; border-top: 1px solid var(--border); background: #eef6ee; }
+.btn-check { width: 100%; background: #2f7d32; color: #fff; border: none; border-radius: 10px; padding: 14px; font-size: 18px; font-weight: 800; cursor: pointer; }
+.btn-check:hover:not(:disabled) { background: #256528; }
+.btn-check:disabled { opacity: .7; cursor: progress; }
+.check-status { text-align: center; font-size: 13.5px; color: #2c4a2d; margin-top: 7px; line-height: 1.4; }
+.check-status--off { color: #a02026; font-weight: 700; }
+/* What Check This Menu found, under each dish (MenuNotes.tsx) */
+.mn-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.mn { border: 2px solid; border-radius: 8px; padding: 11px 12px; font-size: 15px; line-height: 1.45; }
+.mn--red { background: #fdecea; color: #7a1712; border-color: #c0392b; }
+.mn--gold { background: #fdf3d7; color: #5c4508; border-color: #b8821e; }
+.mn--blue { background: #e6f0fa; color: #0c3a66; border-color: #1c5a94; }
+.mn--allergy { background: #fff; color: #7a1712; border-color: #c0392b; }
+.mn-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.mn-sub { margin-top: 10px; padding-top: 9px; border-top: 1px solid #e5b5b0; }
+.mn-btn { background: #fff; color: #2a1a0e; border: 1.5px solid #a89a7c; border-radius: 7px; padding: 7px 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.mn-btn:hover { background: #f6efe2; }
+.mn-btn[aria-pressed="true"] { background: #7a1712; color: #fff; border-color: #7a1712; }
+.mn-btn--add { border-color: #2f7d32; color: #1f5a22; }
+.mn-btn--yes { background: #2f7d32; color: #fff; border-color: #2f7d32; }
+.mn-btn--yes:hover { background: #256528; }
+.mn-input { flex: 1; min-width: 140px; background: #fff; color: #2a1a0e; border: 1.5px solid #a89a7c; border-radius: 7px; padding: 7px 10px; font-size: 15px; }
+.mn-msg { margin-top: 7px; font-size: 14px; font-weight: 700; color: #a02026; }
 /* Crowded bottom bars wrap instead of pushing Print off the edge (Oct 2026). */
 .editor-footer { flex-wrap: wrap; row-gap: 8px; }
 

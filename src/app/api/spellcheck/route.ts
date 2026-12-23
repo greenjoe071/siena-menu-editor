@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { spellcheck, spellcheckConfigured, type SpellField } from '@/lib/spellcheck';
+import { checkMenu, spellcheckConfigured, type SpellField } from '@/lib/spellcheck';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 26;
 
-// GET → is spelling check set up? POST {menu, fields} → suggestions.
+// GET → is spelling check set up? POST {menu, fields} → {suggestions, questions}.
 // Any failure answers quickly with an error the editor treats as "skip".
 export async function GET() {
   return NextResponse.json({ configured: spellcheckConfigured() });
@@ -21,8 +21,8 @@ export async function POST(request: Request) {
           .slice(0, 200)
           .map((f: SpellField) => ({ id: f.id, label: String(f.label ?? f.id).slice(0, 120), text: f.text.slice(0, 2000) }))
       : [];
-    const suggestions = await spellcheck(String(body?.menu ?? 'Menu').slice(0, 80), fields);
-    return NextResponse.json({ suggestions });
+    const result = await checkMenu(String(body?.menu ?? 'Menu').slice(0, 80), fields);
+    return NextResponse.json(result);
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) return NextResponse.json({ error: 'busy' }, { status: 429 });
     if (err instanceof Anthropic.AuthenticationError) return NextResponse.json({ error: 'bad-key' }, { status: 502 });
