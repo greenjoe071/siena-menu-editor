@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import ProblemPopup, { useReveal, type Problem } from '@/components/ProblemPopup';
+import { BigSection } from '@/components/BigSection';
+import ProblemPopup, { type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck } from '@/lib/menu-checks';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
@@ -241,8 +242,6 @@ function AddonBlockEditor({
   wraps: boolean;
   onChange: (updated: AddonBlock) => void;
 }) {
-  const [open, setOpen] = useState(false);
-
   function setItem(index: number, updated: AddonItem) {
     const items = [...block.items];
     items[index] = updated;
@@ -268,26 +267,14 @@ function AddonBlockEditor({
     onChange({ ...block, items });
   }
 
-  const revealRef = useReveal(() => setOpen(true));
-
   return (
-    <div className="section-block addon-block" ref={revealRef} data-reveal data-problem={blockKey}>
-      <div className="section-block-header" onClick={() => setOpen((o) => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">{ADDON_LABELS[blockKey]}</span>
-        {wraps && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>too long for one line</span>}
-        <label className="addon-block-toggle" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            checked={block.enabled}
-            onChange={(e) => onChange({ ...block, enabled: e.target.checked })}
-          />
-          {block.enabled ? 'Showing' : 'Hidden'}
-        </label>
-      </div>
-
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body addon-body">
+    <BigSection
+      title={ADDON_LABELS[blockKey]}
+      problem={blockKey}
+      status={wraps ? <span className="dd-chip dd-chip--bad">too long</span> : undefined}
+      show={block.enabled}
+      onShow={(on) => onChange({ ...block, enabled: on })}
+    >
           <div className="field-group">
             <label>Label (gold eyebrow text)</label>
             <input
@@ -357,9 +344,7 @@ function AddonBlockEditor({
             </div>
           )}
           <CheckNotes at={blockKey} />
-        </div>
-      </div>
-    </div>
+    </BigSection>
   );
 }
 
@@ -527,36 +512,28 @@ function DishRow({
 function SectionBlock({
   sectionId,
   section,
-  defaultOpen,
   onChange,
   onDishChange,
   onAddDish,
 }: {
   sectionId: SectionId;
   section: Section;
-  defaultOpen: boolean;
   onChange: (sectionId: SectionId, updated: Section) => void;
   onDishChange: (sectionId: SectionId, index: number, updated: Dish) => void;
   onAddDish?: () => void;   // Pasta (Oct 2026) and Contorni (Nov 2026)
 }) {
-  const [open, setOpen] = useState(defaultOpen);
   const titleLen = section.title.length;
   const shown = section.items.filter(isShown).length;
   const hidden = section.items.length - shown;
-  const revealRef = useReveal(() => setOpen(true));
   const cap = ADDABLE[sectionId];
   const showBlocked = cap && shown >= cap.max ? `${cap.label} is full (${cap.max} showing). Hide another dish first.` : undefined;
 
   return (
-    <div className="section-block" ref={revealRef} data-reveal data-problem={`section-${sectionId}`}>
-      <div className="section-block-header" onClick={() => setOpen((o) => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">{section.title}</span>
-        <span className="section-count">{shown} dishes{hidden ? ` · ${hidden} hidden` : ''}</span>
-      </div>
-
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">
+    <BigSection
+      title={section.title.trim() || SECTION_LABELS[sectionId]}
+      count={`${shown} ${shown === 1 ? 'dish' : 'dishes'}${hidden ? ` · ${hidden} hidden` : ''}`}
+      problem={`section-${sectionId}`}
+    >
           <div className="section-title-field field-group">
             <label>Section title</label>
             <input
@@ -611,9 +588,7 @@ function SectionBlock({
               </div>
             );
           })()}
-        </div>
-      </div>
-    </div>
+    </BigSection>
   );
 }
 
@@ -842,10 +817,9 @@ export default function DinnerDraftEditorPage() {
 
           <ProblemPopup problems={fitProblems(fit)} request={check.popupReq} onConfirm={check.confirmed} />
 
-          <div className="editor-scroll">
+          <div className="editor-scroll chef-mode big-sections">
             {/* Restaurant header */}
-            <div className="page-group" data-problem="header">
-              <div className="page-group-label">Restaurant header</div>
+            <BigSection title="Restaurant Header" problem="header">
               <div className="field-group">
                 <label>Restaurant name</label>
                 <input value={menu.header.restaurant_name} onChange={(e) => setHeader('restaurant_name', e.target.value)} />
@@ -859,31 +833,29 @@ export default function DinnerDraftEditorPage() {
                 <input value={menu.header.sub_other_pages} onChange={(e) => setHeader('sub_other_pages', e.target.value)} />
               </div>
               <CheckNotes at="header" />
-            </div>
+            </BigSection>
 
             {/* About */}
-            <div className="page-group" data-problem="about">
-              <div className="page-group-label">Page 1 — About blurb</div>
+            <BigSection title="About Siena" problem="about">
               <div className="field-group">
                 <label>About blurb</label>
                 <textarea rows={4} value={menu.about_blurb} onChange={(e) => setTopLevel('about_blurb', e.target.value)} />
               </div>
               <CheckNotes at="about" />
-            </div>
+            </BigSection>
 
             {/* Sections by page, with add-on blocks inserted after their section */}
             {PAGE_GROUPS.map((group) => {
               return (
                 <div key={group.label} className="page-group">
                   <div className="page-group-label">
-                    {group.label} — {group.sections.map((s) => SECTION_LABELS[s]).join(' · ')}
+                    {group.label}
                   </div>
                   {group.sections.map((sid, i) => (
                     <div key={sid}>
                       <SectionBlock
                         sectionId={sid}
                         section={menu.sections[sid]}
-                        defaultOpen={false}
                         onChange={handleSectionChange}
                         onDishChange={handleDishChange}
                         onAddDish={ADDABLE[sid] ? () => handleAddDish(sid) : undefined}
@@ -903,8 +875,7 @@ export default function DinnerDraftEditorPage() {
             })}
 
             {/* Bread note */}
-            <div className="page-group" data-problem="bread">
-              <div className="page-group-label">Bread note (page 1 footer)</div>
+            <BigSection title="Bread Note" problem="bread">
               <div className="field-group">
                 <label>Title</label>
                 <input value={menu.bread_note.title} onChange={(e) => setBreadNote('title', e.target.value)} />
@@ -914,11 +885,10 @@ export default function DinnerDraftEditorPage() {
                 <textarea rows={4} value={menu.bread_note.body} onChange={(e) => setBreadNote('body', e.target.value)} />
               </div>
               <CheckNotes at="bread" />
-            </div>
+            </BigSection>
 
             {/* Footer text */}
-            <div className="page-group">
-              <div className="page-group-label">Footer text</div>
+            <BigSection title="Fine Print">
               <div className="field-group">
                 <label>Raw-food warning (main line)</label>
                 <textarea rows={2} value={menu.raw_warning_main} onChange={(e) => setTopLevel('raw_warning_main', e.target.value)} />
@@ -931,7 +901,7 @@ export default function DinnerDraftEditorPage() {
                 <label>Policy line (HTML: &lt;strong&gt; allowed)</label>
                 <textarea rows={2} value={menu.policy_line} onChange={(e) => setTopLevel('policy_line', e.target.value)} />
               </div>
-            </div>
+            </BigSection>
           </div>
 
           <CheckBar />

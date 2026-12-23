@@ -5,8 +5,9 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
+import { BigSection } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
-import ProblemPopup, { useReveal } from '@/components/ProblemPopup';
+import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
@@ -85,29 +86,6 @@ function checkFields(m: MenuData): CheckField[] {
     field(m, ['promo', 'eyebrow'], 'Bar promo, small line', 'promo', 'the bar promo'),
     field(m, ['promo', 'headline'], 'Bar promo, headline', 'promo', 'the bar promo'),
   ];
-}
-
-// ── Section wrapper ───────────────────────────────────────────────────────
-
-function SectionPanel({ title, note, defaultOpen, children }: {
-  title: string; note?: string; defaultOpen?: boolean; children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen ?? false);
-  const revealRef = useReveal(() => setOpen(true));
-  return (
-    <div className="section-block" ref={revealRef} data-reveal>
-      <div className="section-block-header" onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">{title}</span>
-        {note && <span className="section-note">{note}</span>}
-      </div>
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body chef-items">
-          {children}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 // ── HH Specials ───────────────────────────────────────────────────────────
@@ -510,6 +488,10 @@ export default function HappyhourEditorPage() {
 
   const overflowSection = validationFits === false && worstSection ? sectionLabel(worstSection) : null;
 
+  // Marks the section the page-fit check points at.
+  const tooLong = (title: string) =>
+    overflowSection === title ? <span className="dd-chip dd-chip--bad">too long</span> : undefined;
+
   return (
     <MenuCheckProvider check={check}>
     <div className="app">
@@ -538,80 +520,75 @@ export default function HappyhourEditorPage() {
               ✏️ You&rsquo;re editing the <strong>active menu</strong>. Every change saves right away — there&rsquo;s no draft and no publish step.
             </div>
           )}
-        <div className="editor-scroll chef-mode">
+        <div className="editor-scroll chef-mode big-sections">
 
           {/* HH Specials */}
-          <div className="page-group">
-            <SectionPanel title="The Specials" note="Bar Area Only" defaultOpen>
+          <BigSection title="The Specials" count={`${menu.hh_specials.length} specials`} status={tooLong('The Specials')}>
+            <div className="chef-items">
               {menu.hh_specials.map((item, i) => (
                 <HhSpecialRow key={item.id} item={item} onChange={u => updateArrayItem('hh_specials', i, u)} />
               ))}
-            </SectionPanel>
-          </div>
+            </div>
+          </BigSection>
 
           {/* Small Plates */}
-          <div className="page-group">
-            <SectionPanel title="Small Plates">
+          <BigSection title="Small Plates" count={`${menu.small_plates.length} dishes`} status={tooLong('Small Plates')}>
+            <div className="chef-items">
               {menu.small_plates.map((item, i) => (
                 <SmallPlateRow key={item.id} item={item} onChange={u => updateArrayItem('small_plates', i, u)} />
               ))}
-            </SectionPanel>
-          </div>
+            </div>
+          </BigSection>
 
           {/* Cocktails */}
-          <div className="page-group">
-            <SectionPanel title="Signature Cocktails" note="HH · Regular prices">
+          <BigSection title="Signature Cocktails" count={`${menu.cocktails.length} drinks`} status={tooLong('Signature Cocktails')}>
+            <div className="chef-items">
               {menu.cocktails.map((item, i) => (
                 <CocktailRow key={item.id} item={item} onChange={u => updateArrayItem('cocktails', i, u)} />
               ))}
-            </SectionPanel>
-          </div>
+            </div>
+          </BigSection>
 
           {/* Wine */}
-          <div className="page-group">
-            <SectionPanel title="Wine by the Glass" note="Glass · Bottle">
+          <BigSection title="Wine by the Glass" count={`${menu.wines.length} wines`} status={tooLong('Wine by the Glass')}>
+            <div className="chef-items">
               {menu.wines.map((item, i) => (
                 <WineRow key={item.id} item={item} onChange={u => updateArrayItem('wines', i, u)} />
               ))}
-            </SectionPanel>
-          </div>
+            </div>
+          </BigSection>
 
           {/* Beer */}
-          <div className="page-group">
-            <SectionPanel title="Bottled Beer">
+          <BigSection title="Bottled Beer" count={`${menu.beers.length} beers`} status={tooLong('Bottled Beer')}>
+            <div className="chef-items">
               {menu.beers.map((item, i) => (
                 <BeerRow key={item.id} item={item} onChange={u => updateArrayItem('beers', i, u)} />
               ))}
-            </SectionPanel>
-          </div>
+            </div>
+          </BigSection>
 
           {/* Bar Promo */}
-          <div className="page-group">
-            <div className="page-group-label">Bar Promo</div>
-            <div className="dish-row" data-problem="promo">
-              <div className="dish-fields">
-                <div className="field-group">
-                  <label>Eyebrow (small uppercase line)</label>
-                  <input
-                    value={menu.promo.eyebrow}
-                    maxLength={80}
-                    onChange={e => setMenu(m => m && { ...m, promo: { ...m.promo, eyebrow: e.target.value } })}
-                    placeholder="e.g. Tuesday Nights at the Bar"
-                  />
-                </div>
-                <div className="field-group">
-                  <label>Headline (leading $XX gets gold accent automatically)</label>
-                  <input
-                    value={menu.promo.headline}
-                    maxLength={80}
-                    onChange={e => setMenu(m => m && { ...m, promo: { ...m.promo, headline: e.target.value } })}
-                    placeholder="e.g. $10 Signature Cocktails"
-                  />
-                </div>
-                <CheckNotes at="promo" />
-              </div>
+          <BigSection title="Bar Promo" problem="promo" status={tooLong('Bar Promo')}>
+            <div className="field-group">
+              <label>Eyebrow (small uppercase line)</label>
+              <input
+                value={menu.promo.eyebrow}
+                maxLength={80}
+                onChange={e => setMenu(m => m && { ...m, promo: { ...m.promo, eyebrow: e.target.value } })}
+                placeholder="e.g. Tuesday Nights at the Bar"
+              />
             </div>
-          </div>
+            <div className="field-group">
+              <label>Headline (leading $XX gets gold accent automatically)</label>
+              <input
+                value={menu.promo.headline}
+                maxLength={80}
+                onChange={e => setMenu(m => m && { ...m, promo: { ...m.promo, headline: e.target.value } })}
+                placeholder="e.g. $10 Signature Cocktails"
+              />
+            </div>
+            <CheckNotes at="promo" />
+          </BigSection>
 
         </div>
 

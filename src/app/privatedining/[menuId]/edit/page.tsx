@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
+import { BigSection } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
 import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
@@ -29,6 +30,8 @@ function useDebounce<T>(value: T, ms: number): T {
   useEffect(() => { const t = setTimeout(() => setD(value), ms); return () => clearTimeout(t); }, [value, ms]);
   return d;
 }
+
+const dishCount = (n: number) => `${n} ${n === 1 ? 'dish' : 'dishes'}`;
 
 function mergeCourses(base: Course[], extraItems: ExtraItem[]): Course[] {
   return base.map((course, idx) => ({
@@ -326,47 +329,45 @@ export default function PrivateDiningEditorPage() {
           <Link href="/" className="btn-home">🏠 Home</Link>
         </div>
 
-        <div className="editor-scroll chef-mode">
+        <div className="editor-scroll chef-mode big-sections">
           {/* Event details — entered fresh per event, never saved with the menu */}
-          <div className="section-block">
-            <div className="section-block-header" style={{ cursor: 'default' }}>
-              <span className="section-title-label">Event Details (this print only — not saved)</span>
+          <BigSection title="Event Details">
+            <p className="big-note" style={{ margin: '0 0 10px' }}>For this print only. Event details aren&rsquo;t saved with the menu.</p>
+            <div className="field-group">
+              <label>Event Title</label>
+              <input value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} placeholder="e.g. Bob and Mary Smith's 50th Anniversary" />
             </div>
-            <div className="section-body">
-              <div className="field-group">
-                <label>Event Title</label>
-                <input value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} placeholder="e.g. Bob and Mary Smith's 50th Anniversary" />
-              </div>
-              <div className="field-group">
-                <label>Event Date</label>
-                <input value={eventDate} onChange={(e) => setEventDate(e.target.value)} placeholder="e.g. Saturday, June 14, 2026" />
-              </div>
-              <div className="field-group" style={{ marginBottom: 0 }}>
-                <label>Logo (optional — fixed 64×64 on the printed page)</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {logoUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={logoUrl} alt="Logo preview" style={{ width: 40, height: 40, objectFit: 'contain', border: '1px solid var(--border)', borderRadius: 4 }} />
-                  )}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleLogoFile(e.target.files?.[0] ?? null)}
-                  />
-                  {logoUrl && (
-                    <button className="btn-link-remove" onClick={() => { setLogoUrl(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}>remove</button>
-                  )}
-                </div>
+            <div className="field-group">
+              <label>Event Date</label>
+              <input value={eventDate} onChange={(e) => setEventDate(e.target.value)} placeholder="e.g. Saturday, June 14, 2026" />
+            </div>
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <label>Logo (optional — fixed 64×64 on the printed page)</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                {logoUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={logoUrl} alt="Logo preview" style={{ width: 40, height: 40, objectFit: 'contain', border: '1px solid var(--border)', borderRadius: 4 }} />
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleLogoFile(e.target.files?.[0] ?? null)}
+                />
+                {logoUrl && (
+                  <button className="btn-link-remove" onClick={() => { setLogoUrl(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}>remove</button>
+                )}
               </div>
             </div>
-          </div>
+          </BigSection>
 
           {mode === 'alternate' && (
-            <div className="field-group">
-              <label>Alternate Name</label>
-              <input value={alternate?.name ?? ''} onChange={(e) => renameAlternate(e.target.value)} placeholder="e.g. Vegetarian Alt" />
-            </div>
+            <BigSection title="Alternate Name">
+              <div className="field-group" style={{ marginBottom: 0 }}>
+                <label>Name</label>
+                <input value={alternate?.name ?? ''} onChange={(e) => renameAlternate(e.target.value)} placeholder="e.g. Vegetarian Alt" />
+              </div>
+            </BigSection>
           )}
 
           {mode === 'alternate' && (alternate?.extraItems.length ?? 0) > 0 && (
@@ -374,15 +375,14 @@ export default function PrivateDiningEditorPage() {
           )}
 
           {mode === 'default' && defaultMenu?.courses.map((course, ci) => (
-            <div className="section-block" key={ci} data-problem={`course-${ci}`}>
-              <div className="section-block-header" style={{ cursor: 'default' }}>
-                <input
-                  className="pd-course-label-input"
-                  value={course.label}
-                  onChange={(e) => updateCourse(ci, { ...course, label: e.target.value })}
-                />
-              </div>
-              <div className="section-body">
+            <BigSection key={ci} title={course.label.trim() || `Course ${ci + 1}`} count={dishCount(course.dishes.length)} problem={`course-${ci}`}>
+                <div className="field-group">
+                  <label>Section title</label>
+                  <input
+                    value={course.label}
+                    onChange={(e) => updateCourse(ci, { ...course, label: e.target.value })}
+                  />
+                </div>
                 <CheckNotes at={`course-${ci}`} />
                 <div className="dish-list">
                   {course.dishes.map((dish, di) => (
@@ -397,18 +397,13 @@ export default function PrivateDiningEditorPage() {
                   ))}
                 </div>
                 <button className="btn-add-dish" onClick={() => addDish(ci)}>+ Add dish</button>
-              </div>
-            </div>
+            </BigSection>
           ))}
 
           {mode === 'alternate' && (baseCourses ?? []).map((course, ci) => {
             const extras = alternate?.extraItems.map((item, idx) => ({ item, idx })).filter((x) => x.item.courseIndex === ci) ?? [];
             return (
-              <div className="section-block" key={ci}>
-                <div className="section-block-header" style={{ cursor: 'default' }}>
-                  <span className="section-title-label">{course.label}</span>
-                </div>
-                <div className="section-body">
+              <BigSection key={ci} title={course.label} count={`${dishCount(course.dishes.length)}${extras.length ? ` + ${extras.length} extra` : ''}`}>
                   <ul style={{ listStyle: 'none', color: 'var(--muted)', fontSize: '13px', marginBottom: '10px' }}>
                     {course.dishes.map((d, i) => <li key={i} style={{ marginBottom: '4px' }}>{d.name}</li>)}
                   </ul>
@@ -425,8 +420,7 @@ export default function PrivateDiningEditorPage() {
                   <button className="btn-add-dish" disabled={capReached} title={capReached ? `Cap of ${MAX_EXTRA_ITEMS} extra items reached for this alternate` : undefined} onClick={() => addExtraItem(ci)}>
                     + Add Item{capReached ? ' (cap reached)' : ''}
                   </button>
-                </div>
-              </div>
+              </BigSection>
             );
           })}
 

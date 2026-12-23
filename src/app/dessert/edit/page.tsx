@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
+import { BigSection } from '@/components/BigSection';
 import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
@@ -301,9 +302,9 @@ function DopaCenaEditableList({
 // ── Collapsible card panel ────────────────────────────────────────────────
 
 function CardPanel({
-  title, pageId, report, variant, children,
+  title, pageId, report, children,
 }: {
-  title: string; pageId: string; report: ValidateReport | null; variant: string; children: React.ReactNode;
+  title: string; pageId: string; report: ValidateReport | null; children: React.ReactNode;
 }) {
   const pr = report?.pages.find(p => p.id === pageId);
   let status: React.ReactNode = null;
@@ -312,17 +313,7 @@ function CardPanel({
     else if (pr.shrunk) status = <span className="dd-chip dd-chip--warn">✓ fits (reduced type)</span>;
     else status = <span className="dd-chip dd-chip--ok">✓ fits</span>;
   }
-  return (
-    <div className={`section-block section-block--${variant}`}>
-      <div className={`section-block-header section-block-header--${variant}`}>
-        <span className="section-title-label">{title}</span>
-        {status}
-      </div>
-      <div className="collapsible-content open">
-        <div className="section-body">{children}</div>
-      </div>
-    </div>
-  );
+  return <BigSection title={title} status={status}>{children}</BigSection>;
 }
 
 // ── Main editor ───────────────────────────────────────────────────────────
@@ -482,21 +473,21 @@ export default function DessertEditorPage() {
             ✏️ Every change you make here saves right away — every card must still fit before you can print.
           </div>
 
-          <div className="editor-scroll chef-mode">
+          <div className="editor-scroll chef-mode big-sections">
             <div className="weekend-instructions" style={{ margin: '12px 0 8px' }}>
               <p>One sheet, cut into two different cards — <strong>Dolci</strong> (left) and <strong>Siena Dopa Cena</strong> (right). Add or remove items freely — a card will tell you if it runs out of room.</p>
             </div>
 
             <div className="page-group">
               <div className="page-group-label">Left card</div>
-              <CardPanel title="Dolci" pageId="dolci" report={report} variant="dessert">
+              <CardPanel title="Dolci" pageId="dolci" report={report}>
                 <DolciEditableList items={menu.dolci} onItemsChange={setDolci} />
               </CardPanel>
             </div>
 
             <div className="page-group">
               <div className="page-group-label">Right card</div>
-              <CardPanel title="Siena Dopa Cena" pageId="dopacena" report={report} variant="dopacena">
+              <CardPanel title="Siena Dopa Cena" pageId="dopacena" report={report}>
                 {DOPA_SUBS.map(sub => (
                   <div key={sub.key} className="dd-subsection">
                     <div className="dd-subsection-title">{sub.title}</div>

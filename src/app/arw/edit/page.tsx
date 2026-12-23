@@ -5,8 +5,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
+import { BigSection } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
-import ProblemPopup, { useReveal } from '@/components/ProblemPopup';
+import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
@@ -187,44 +188,35 @@ function ItemSlotCard({
 }
 
 function CourseSection({
-  courseKey, numeral, title, course, violations, onItemChange,
+  courseKey, title, course, violations, onItemChange,
 }: {
   courseKey: CourseKey;
-  numeral: string;
   title: string;
   course: ArwCourse;
   violations: Set<string>;
   onItemChange: (courseKey: CourseKey, itemId: string, updated: ArwItem) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const revealRef = useReveal(() => setOpen(true));
   const filledCount = course.items.filter(it => it.name.trim()).length;
   const hasViolation = course.items.some(it => violations.has(`${it.id}-name`) || violations.has(`${it.id}-desc`));
 
   return (
-    <div className="section-block" ref={revealRef} data-reveal>
-      <div className="section-block-header" onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">{numeral} — {title}</span>
-        {hasViolation && <span className="dd-chip dd-chip--bad">⚠ needs a fix</span>}
-        <span className="section-count">{filledCount}/{course.items.length} filled</span>
+    <BigSection
+      title={title}
+      count={`${filledCount} of ${course.items.length} dishes`}
+      status={hasViolation ? <span className="dd-chip dd-chip--bad">needs a fix</span> : undefined}
+    >
+      <div className="dish-list">
+        {course.items.map((item, i) => (
+          <ItemSlotCard
+            key={item.id}
+            item={item}
+            index={i}
+            violations={violations}
+            onChange={updated => onItemChange(courseKey, item.id, updated)}
+          />
+        ))}
       </div>
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">
-          <div className="dish-list">
-            {course.items.map((item, i) => (
-              <ItemSlotCard
-                key={item.id}
-                item={item}
-                index={i}
-                violations={violations}
-                onChange={updated => onItemChange(courseKey, item.id, updated)}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
+    </BigSection>
   );
 }
 
@@ -493,6 +485,8 @@ export default function ArwEditorPage() {
     saveStatus === 'saving' ? 'save-status saving' :
     (saveStatus === 'error' || fitMsg) ? 'save-status error'  : 'save-status';
 
+  const needsFix = <span className="dd-chip dd-chip--bad">needs a fix</span>;
+
   return (
     <MenuCheckProvider check={check}>
     <div className="app">
@@ -522,109 +516,84 @@ export default function ArwEditorPage() {
           )}
         </div>
 
-        <div className="editor-scroll chef-mode">
+        <div className="editor-scroll chef-mode big-sections">
 
           <div className="weekend-instructions" style={{ margin: '12px 0 8px' }}>
             <p>Three fixed courses — 5 Antipasti, 8 Entr&eacute;e, 3 Dolci — plus one featured cocktail. You can edit any dish or clear a slot to remove it, but slots can&rsquo;t be added. The $50 price, dates, and all other page chrome are locked.</p>
           </div>
 
           {/* Subtitle */}
-          <div className="page-group" data-problem="subtitle">
-            <div className="page-group-label">Subtitle</div>
-            <div className="dish-row">
-              <div className="dish-fields">
-                <div className="field-group" style={{ marginBottom: 0 }}>
-                  <div className="field-label-row">
-                    <label>Menu subtitle{subtitleBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>wraps to 2 lines</span>}</label>
-                    <CharCount value={menu.subtitle} max={L.subtitle} />
-                  </div>
-                  <input
-                    value={menu.subtitle}
-                    onChange={e => setMenu(m => m && { ...m, subtitle: e.target.value })}
-                    placeholder="Three-Course Prix Fixe Dinner"
-                  />
-                </div>
-                <CheckNotes at="subtitle" />
+          <BigSection title="Top of the Menu" problem="subtitle" status={subtitleBad ? needsFix : undefined}>
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <div className="field-label-row">
+                <label>Menu subtitle{subtitleBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>wraps to 2 lines</span>}</label>
+                <CharCount value={menu.subtitle} max={L.subtitle} />
               </div>
+              <input
+                value={menu.subtitle}
+                onChange={e => setMenu(m => m && { ...m, subtitle: e.target.value })}
+                placeholder="Three-Course Prix Fixe Dinner"
+              />
             </div>
-          </div>
+            <CheckNotes at="subtitle" />
+          </BigSection>
 
           {/* Featured cocktail */}
-          <div className="page-group" data-problem="cocktail">
-            <div className="page-group-label">Featured Cocktail (optional)</div>
-            <div className="dish-row">
-              <div className="dish-fields">
-                <div style={{ marginBottom: cocktailOn ? '12px' : 0 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#d4b57a', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    <input
-                      type="checkbox"
-                      checked={cocktailOn}
-                      onChange={e => handleCocktailToggle(e.target.checked)}
-                      style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#b8821e' }}
-                    />
-                    Include a featured cocktail
-                  </label>
-                  {!cocktailOn && (
-                    <div style={{ fontSize: '12px', color: 'rgba(212,181,122,0.5)', marginTop: '4px', paddingLeft: '24px' }}>
-                      Clearing the name hides the whole cocktail block
-                    </div>
-                  )}
+          <BigSection
+            title="Featured Cocktail"
+            problem="cocktail"
+            status={cocktailNameBad || cocktailDescBad || cocktailPriceBad ? needsFix : undefined}
+            show={cocktailOn}
+            onShow={handleCocktailToggle}
+            openOnShow
+          >
+            <div className="dish-field-row" style={{ alignItems: 'flex-end', gap: '10px', marginBottom: '10px' }}>
+              <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Cocktail name{cocktailNameBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>wraps to 2 lines</span>}</label>
+                  <CharCount value={menu.cocktail.name} max={L.cocktailName} />
                 </div>
-
-                {cocktailOn && (
-                  <>
-                    <div className="dish-field-row" style={{ alignItems: 'flex-end', gap: '10px', marginBottom: '10px' }}>
-                      <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
-                        <div className="field-label-row">
-                          <label>Cocktail name{cocktailNameBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>wraps to 2 lines</span>}</label>
-                          <CharCount value={menu.cocktail.name} max={L.cocktailName} />
-                        </div>
-                        <input
-                          value={menu.cocktail.name}
-                          onChange={e => handleCocktailChange({ ...menu.cocktail, name: e.target.value })}
-                          placeholder="e.g. The Siena Sunbeam"
-                        />
-                      </div>
-                      <div className="field-group" style={{ width: '90px', flexShrink: 0, marginBottom: 0 }}>
-                        <div className="field-label-row">
-                          <label>Price{cocktailPriceBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>digits only</span>}</label>
-                          <CharCount value={menu.cocktail.price} max={L.cocktailPrice} />
-                        </div>
-                        <input
-                          value={menu.cocktail.price}
-                          onChange={e => handleCocktailChange({ ...menu.cocktail, price: filterDigits(e.target.value) })}
-                          placeholder="14"
-                          inputMode="numeric"
-                        />
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '11.5px', color: 'rgba(212,181,122,0.55)', marginTop: '-6px', marginBottom: '8px' }}>
-                      Price prints as digits only — no $ shown on the menu.
-                    </div>
-                    <div className="field-group" style={{ marginBottom: 0 }}>
-                      <div className="field-label-row">
-                        <label>Description{cocktailDescBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>too long (max 2 lines)</span>}</label>
-                        <CharCount value={menu.cocktail.desc} max={L.cocktailDesc} />
-                      </div>
-                      <textarea
-                        rows={2}
-                        value={menu.cocktail.desc}
-                        onChange={e => handleCocktailChange({ ...menu.cocktail, desc: e.target.value })}
-                        placeholder="Ingredients"
-                      />
-                    </div>
-                    <CheckNotes at="cocktail" />
-                  </>
-                )}
+                <input
+                  value={menu.cocktail.name}
+                  onChange={e => handleCocktailChange({ ...menu.cocktail, name: e.target.value })}
+                  placeholder="e.g. The Siena Sunbeam"
+                />
+              </div>
+              <div className="field-group" style={{ width: '90px', flexShrink: 0, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Price{cocktailPriceBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>digits only</span>}</label>
+                  <CharCount value={menu.cocktail.price} max={L.cocktailPrice} />
+                </div>
+                <input
+                  value={menu.cocktail.price}
+                  onChange={e => handleCocktailChange({ ...menu.cocktail, price: filterDigits(e.target.value) })}
+                  placeholder="14"
+                  inputMode="numeric"
+                />
               </div>
             </div>
-          </div>
+            <div className="big-note" style={{ marginTop: '-4px', marginBottom: '10px' }}>
+              Price prints as digits only — no $ shown on the menu.
+            </div>
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <div className="field-label-row">
+                <label>Description{cocktailDescBad && <span className="dd-chip dd-chip--bad" style={{ marginLeft: '6px' }}>too long (max 2 lines)</span>}</label>
+                <CharCount value={menu.cocktail.desc} max={L.cocktailDesc} />
+              </div>
+              <textarea
+                rows={2}
+                value={menu.cocktail.desc}
+                onChange={e => handleCocktailChange({ ...menu.cocktail, desc: e.target.value })}
+                placeholder="Ingredients"
+              />
+            </div>
+            <CheckNotes at="cocktail" />
+          </BigSection>
 
           {COURSES.map(c => (
             <CourseSection
               key={c.key}
               courseKey={c.key}
-              numeral={c.numeral}
               title={c.title}
               course={menu.courses[c.key]}
               violations={violationFields}

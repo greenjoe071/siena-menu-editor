@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
+import { BigSection } from '@/components/BigSection';
 import ProblemPopup, { ProblemNote, type Problem } from '@/components/ProblemPopup';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
@@ -101,12 +102,6 @@ function PriceInput({ value, onChange, placeholder }: {
     </div>
   );
 }
-
-const toggleLabelStyle = {
-  display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#d4b57a',
-  fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em',
-} as const;
-const toggleBoxStyle = { width: '16px', height: '16px', cursor: 'pointer', accentColor: '#b8821e' } as const;
 
 // ── CourseCard ────────────────────────────────────────────────────────────
 
@@ -440,8 +435,8 @@ export default function CourseMenuEditorPage() {
     saveStatus === 'saving' ? 'save-status saving' :
     saveStatus === 'error' ? 'save-status error'  : 'save-status';
 
-  const flagStyle = (section: string) =>
-    flagged.has(section) ? { outline: '3px solid #c0392b', outlineOffset: '2px' } : undefined;
+  const needsFix = (...sections: string[]) =>
+    sections.some(x => flagged.has(x)) ? <span className="dd-chip dd-chip--bad">too long</span> : undefined;
 
   function doPrint() {
     localStorage.setItem('siena-coursemenu-print-data', JSON.stringify(menu));
@@ -471,7 +466,7 @@ export default function CourseMenuEditorPage() {
           </div>
         )}
 
-        <div className="editor-scroll chef-mode">
+        <div className="editor-scroll chef-mode big-sections">
 
           {/* Course count */}
           <div className="page-group">
@@ -493,57 +488,51 @@ export default function CourseMenuEditorPage() {
           </div>
 
           {/* Header + price + description */}
-          <div className="page-group">
-            <div className="page-group-label">Top of the menu</div>
-            <div className="dish-row" style={flagStyle('hero') ?? flagStyle('description')}>
-              <div className="dish-fields">
-                <div className="dish-field-row" style={{ alignItems: 'flex-end', marginBottom: '10px' }}>
-                  <div className="field-group" data-problem="hero" style={{ flex: 1, marginBottom: 0 }}>
-                    <div className="field-label-row">
-                      <label>Header</label>
-                      <CharCount value={menu.header} max={L.header} />
-                    </div>
-                    <input
-                      value={menu.header}
-                      maxLength={L.header}
-                      onChange={e => setMenu(m => m && { ...m, header: e.target.value })}
-                      placeholder={headerFor(n)}
-                    />
-                  </div>
-                  <div className="field-group" data-problem="price" style={{ width: '100px', flexShrink: 0, marginBottom: 0 }}>
-                    <div className="field-label-row">
-                      <label>Price</label>
-                    </div>
-                    <PriceInput
-                      value={menu.price}
-                      onChange={v => setMenu(m => m && { ...m, price: v })}
-                      placeholder="55"
-                    />
-                  </div>
+          <BigSection title="Top of the Menu" status={needsFix('hero', 'description')}>
+            <div className="dish-field-row" style={{ alignItems: 'flex-end', marginBottom: '10px' }}>
+              <div className="field-group" data-problem="hero" style={{ flex: 1, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Header</label>
+                  <CharCount value={menu.header} max={L.header} />
                 </div>
-                <ProblemNote problem={problemFor('hero')} />
-                <CheckNotes at="hero" />
-                <div className="field-group" data-problem="description" style={{ marginBottom: 0 }}>
-                  <div className="field-label-row">
-                    <label>One-line description (optional)</label>
-                    <CharCount value={menu.description} max={L.description} />
-                  </div>
-                  <input
-                    value={menu.description}
-                    maxLength={L.description}
-                    onChange={e => setMenu(m => m && { ...m, description: e.target.value })}
-                    placeholder="e.g. Available for a limited time"
-                  />
+                <input
+                  value={menu.header}
+                  maxLength={L.header}
+                  onChange={e => setMenu(m => m && { ...m, header: e.target.value })}
+                  placeholder={headerFor(n)}
+                />
+              </div>
+              <div className="field-group" data-problem="price" style={{ width: '100px', flexShrink: 0, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Price</label>
                 </div>
-                <ProblemNote problem={problemFor('description')} />
-                <CheckNotes at="description" />
+                <PriceInput
+                  value={menu.price}
+                  onChange={v => setMenu(m => m && { ...m, price: v })}
+                  placeholder="55"
+                />
               </div>
             </div>
-          </div>
+            <ProblemNote problem={problemFor('hero')} />
+            <CheckNotes at="hero" />
+            <div className="field-group" data-problem="description" style={{ marginBottom: 0 }}>
+              <div className="field-label-row">
+                <label>One-line description (optional)</label>
+                <CharCount value={menu.description} max={L.description} />
+              </div>
+              <input
+                value={menu.description}
+                maxLength={L.description}
+                onChange={e => setMenu(m => m && { ...m, description: e.target.value })}
+                placeholder="e.g. Available for a limited time"
+              />
+            </div>
+            <ProblemNote problem={problemFor('description')} />
+            <CheckNotes at="description" />
+          </BigSection>
 
           {/* Courses */}
-          <div className="page-group">
-            <div className="page-group-label">The courses</div>
+          <BigSection title="The Courses" count={`${n} courses`} status={needsFix('course-1', 'course-2', 'course-3', 'course-4')}>
             <div className="dish-list">
               {menu.courses.map((course, i) => (
                 <CourseCard
@@ -558,110 +547,81 @@ export default function CourseMenuEditorPage() {
                 />
               ))}
             </div>
-          </div>
+          </BigSection>
 
           {/* Add-on */}
-          <div className="page-group">
-            <div className="page-group-label">Add-on (optional)</div>
-            <div className="dish-row" data-problem="addon" style={flagStyle('addon')}>
-              <div className="dish-fields">
-                <div style={{ marginBottom: showAddon ? '12px' : 0 }}>
-                  <label style={toggleLabelStyle}>
-                    <input
-                      type="checkbox"
-                      checked={showAddon}
-                      onChange={e => {
-                        setAddonOpen(e.target.checked);
-                        if (!e.target.checked) setMenu(m => m && { ...m, addon: { title: '', price: '', desc: '' } });
-                      }}
-                      style={toggleBoxStyle}
-                    />
-                    Include an add-on
-                  </label>
-                  {!showAddon && (
-                    <div style={{ fontSize: '12px', color: 'rgba(212,181,122,0.5)', marginTop: '4px', paddingLeft: '24px' }}>
-                      e.g. wine pairing, espresso &amp; biscotti
-                    </div>
-                  )}
+          <BigSection
+            title="Add-On"
+            problem="addon"
+            status={needsFix('addon')}
+            show={showAddon}
+            onShow={on => {
+              setAddonOpen(on);
+              if (!on) setMenu(m => m && { ...m, addon: { title: '', price: '', desc: '' } });
+            }}
+            openOnShow
+          >
+            <div className="dish-field-row" style={{ alignItems: 'flex-end', marginBottom: '10px' }}>
+              <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Title</label>
+                  <CharCount value={menu.addon.title} max={L.addonTitle} />
                 </div>
-
-                {showAddon && (
-                  <>
-                    <div className="dish-field-row" style={{ alignItems: 'flex-end', marginBottom: '10px' }}>
-                      <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
-                        <div className="field-label-row">
-                          <label>Title</label>
-                          <CharCount value={menu.addon.title} max={L.addonTitle} />
-                        </div>
-                        <input
-                          value={menu.addon.title}
-                          maxLength={L.addonTitle}
-                          onChange={e => setMenu(m => m && { ...m, addon: { ...m.addon, title: e.target.value } })}
-                          placeholder="e.g. Wine Pairing"
-                        />
-                      </div>
-                      <div className="field-group" style={{ width: '100px', flexShrink: 0, marginBottom: 0 }}>
-                        <div className="field-label-row">
-                          <label>Add $</label>
-                        </div>
-                        <PriceInput
-                          value={menu.addon.price}
-                          onChange={v => setMenu(m => m && { ...m, addon: { ...m.addon, price: v } })}
-                          placeholder="25"
-                        />
-                      </div>
-                    </div>
-                    <div className="field-group" style={{ marginBottom: 0 }}>
-                      <div className="field-label-row">
-                        <label>Note (optional)</label>
-                        <CharCount value={menu.addon.desc} max={L.addonDesc} />
-                      </div>
-                      <input
-                        value={menu.addon.desc}
-                        maxLength={L.addonDesc}
-                        onChange={e => setMenu(m => m && { ...m, addon: { ...m.addon, desc: e.target.value } })}
-                        placeholder="e.g. Three wines, one per course"
-                      />
-                    </div>
-                    <CheckNotes at="addon" />
-                  </>
-                )}
+                <input
+                  value={menu.addon.title}
+                  maxLength={L.addonTitle}
+                  onChange={e => setMenu(m => m && { ...m, addon: { ...m.addon, title: e.target.value } })}
+                  placeholder="e.g. Wine Pairing"
+                />
+              </div>
+              <div className="field-group" style={{ width: '100px', flexShrink: 0, marginBottom: 0 }}>
+                <div className="field-label-row">
+                  <label>Add $</label>
+                </div>
+                <PriceInput
+                  value={menu.addon.price}
+                  onChange={v => setMenu(m => m && { ...m, addon: { ...m.addon, price: v } })}
+                  placeholder="25"
+                />
               </div>
             </div>
-          </div>
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <div className="field-label-row">
+                <label>Note (optional)</label>
+                <CharCount value={menu.addon.desc} max={L.addonDesc} />
+              </div>
+              <input
+                value={menu.addon.desc}
+                maxLength={L.addonDesc}
+                onChange={e => setMenu(m => m && { ...m, addon: { ...m.addon, desc: e.target.value } })}
+                placeholder="e.g. Three wines, one per course"
+              />
+            </div>
+            <CheckNotes at="addon" />
+          </BigSection>
 
           {/* Footer */}
-          <div className="page-group">
-            <div className="page-group-label">Footer</div>
-            <div className="dish-row" style={flagStyle('footer')}>
-              <div className="dish-fields">
-                <label style={{ ...toggleLabelStyle, marginBottom: menu.footer.enabled ? '12px' : 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={menu.footer.enabled}
-                    onChange={e => setMenu(m => m && { ...m, footer: { ...m.footer, enabled: e.target.checked } })}
-                    style={toggleBoxStyle}
-                  />
-                  Show the policy line
-                </label>
-                {menu.footer.enabled && (
-                  <div className="field-group" style={{ marginBottom: 0 }}>
-                    <div className="field-label-row">
-                      <label>Policy line (HTML: &lt;strong&gt; allowed)</label>
-                      <CharCount value={menu.footer.policy_line} max={L.policyLine} />
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={menu.footer.policy_line}
-                      maxLength={L.policyLine}
-                      onChange={e => setMenu(m => m && { ...m, footer: { ...m.footer, policy_line: e.target.value } })}
-                      placeholder="e.g. <strong>No split checks.</strong>"
-                    />
-                  </div>
-                )}
+          <BigSection
+            title="Fine Print"
+            problem="footer"
+            status={needsFix('footer')}
+            show={menu.footer.enabled}
+            onShow={on => setMenu(m => m && { ...m, footer: { ...m.footer, enabled: on } })}
+          >
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <div className="field-label-row">
+                <label>Policy line (HTML: &lt;strong&gt; allowed)</label>
+                <CharCount value={menu.footer.policy_line} max={L.policyLine} />
               </div>
+              <textarea
+                rows={2}
+                value={menu.footer.policy_line}
+                maxLength={L.policyLine}
+                onChange={e => setMenu(m => m && { ...m, footer: { ...m.footer, policy_line: e.target.value } })}
+                placeholder="e.g. <strong>No split checks.</strong>"
+              />
             </div>
-          </div>
+          </BigSection>
 
         </div>{/* end editor-scroll */}
 

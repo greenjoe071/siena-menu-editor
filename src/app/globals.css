@@ -2065,8 +2065,7 @@ a.dd-chooser-card:hover {
 .editor-footer { flex-wrap: wrap; row-gap: 8px; }
 
 /* ── Big closed sections, * and Up/Down buttons (Dec 2026, from Baretto's
-   editor): Monday, Tue–Wed, Weekend, Generic Chef's Specials. See
-   src/components/BigSection.tsx. ── */
+   editor), on every menu's editor. See src/components/BigSection.tsx. ── */
 .big-sections .section-block {
   border: 1px solid #d8cdb8; border-radius: 12px; background: #fffdf8; margin-bottom: 12px;
 }
@@ -2100,4 +2099,14 @@ a.dd-chooser-card:hover {
 .dish-act:disabled { opacity: .35; cursor: default; }
 .dish-act--raw { margin-right: auto; }
 .big-sections .dish-list + .field-group { margin-top: 12px; }
+.big-head .dd-chip { margin-left: 0; }
+.big-sections .dish-fields > .field-group { margin-bottom: 0; }
+.big-sections .course-count-picker { margin-bottom: 14px; }
+.big-sections .dd-subsection-title { font-size: 18px; color: #2a1a0e; margin: 4px 0 8px; }
+.big-sections .page-group-label { font-size: 12px; color: #6b5a44; border-bottom: 0; padding: 6px 2px 0; margin-bottom: 8px; }
+.big-sections .course-count-btn:not(.active) { background: #fffdf8; border-color: #c9a05a; color: #2a1a0e; }
+.big-sections .course-count-btn:not(.active):hover { background: #f8e9c8; }
+.big-sections .chef-items .dish-row + .dish-row { margin-top: 10px; }
+.big-sections .addon-items-list { margin-bottom: 10px; }
+.chef-mode .raw-toggle, .chef-mode .floater-toggle-label { color: #f0d890; }
 .dish-act--raw[aria-pressed="true"] { background: #e8b64a; border-color: #e8b64a; color: #1e1409; }

@@ -4,15 +4,16 @@ import { useState, type ReactNode } from 'react';
 import { useReveal } from '@/components/ProblemPopup';
 import { playfair } from '@/lib/fonts';
 
-// Baretto-style editor pieces (Dec 2026) shared by Monday, Tue–Wed, Weekend
-// and Generic Chef's Specials: big section titles that start closed, plus the
-// * Raw / undercooked and Up / Down buttons. Styles: "Big closed sections" in
+// Baretto-style editor pieces (Dec 2026). Every menu's editor uses the big
+// section titles that start closed; Monday, Tue–Wed, Weekend and Generic Chef's
+// Specials also use the * Raw / undercooked and Up / Down buttons. Styles: "Big closed sections" in
 // globals.css (the editor-scroll element needs the `big-sections` class).
 
 /** One closed-by-default section. Pass `show` + `onShow` for an optional one. */
-export function BigSection({ title, count, problem, show, onShow, openOnShow, children }: {
+export function BigSection({ title, count, status, problem, show, onShow, openOnShow, children }: {
   title: string;
   count?: string;
+  status?: ReactNode;                // small label by the title, e.g. "too long"
   problem?: string;                  // data-problem target for the "Is this on purpose?" pop-up
   show?: boolean;                    // "Show on menu" checkbox (leave out for sections that always print)
   onShow?: (on: boolean) => void;
@@ -30,6 +31,7 @@ export function BigSection({ title, count, problem, show, onShow, openOnShow, ch
       <div className={`big-head ${off ? 'is-off' : ''}`} onClick={off ? undefined : toggle}>
         <button type="button" className={`big-head-title ${playfair.className}`} aria-expanded={isOpen} disabled={off}>{title}</button>
         {count && <span className="big-head-count">{count}</span>}
+        {status}
         {onShow && (
           <label className="big-show" onClick={(e) => e.stopPropagation()}>
             <input

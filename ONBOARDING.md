@@ -139,3 +139,5 @@ When you're ready, bring it up — say something like: *"I want to convert the D
 
 1. **The allergen line on its starting page.** `MenuLanding` shows it by itself; a starting page that doesn't use `MenuLanding` adds `<AllergenNote />`.
 2. **Check This Menu in its editor.** List the menu's words in `checkFields()` (see `src/lib/menu-fields.ts`), then use `useMenuCheck`, `MenuCheckProvider`, `CheckNotes` under each dish, and `CheckBar` above the footer. Print and Make Active go through `check.askOrGo()`. Any other editor is an example to copy. It asks about nuts only, never blocks, and never goes on starting pages.
+
+Every editor also uses the big section titles that start closed: put `big-sections` on the `editor-scroll` element and wrap each part of the menu in `<BigSection>` (`src/components/BigSection.tsx`). Optional parts use its `show` / `onShow` switch.

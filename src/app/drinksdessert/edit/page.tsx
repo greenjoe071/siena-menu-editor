@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
-import ProblemPopup, { useReveal } from '@/components/ProblemPopup';
+import { BigSection } from '@/components/BigSection';
+import ProblemPopup from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
@@ -391,12 +392,10 @@ function SpritzEditableList({
 // ── Collapsible card panel ────────────────────────────────────────────────
 
 function CardPanel({
-  title, pageId, report, defaultOpen, variant, children,
+  title, pageId, report, children,
 }: {
-  title: string; pageId: string; report: ValidateReport | null; defaultOpen?: boolean; variant: string; children: React.ReactNode;
+  title: string; pageId: string; report: ValidateReport | null; children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen ?? false);
-  const revealRef = useReveal(() => setOpen(true));
   const pr = report?.pages.find(p => p.id === pageId);
   let status: React.ReactNode = null;
   if (pr) {
@@ -405,18 +404,7 @@ function CardPanel({
     else if (pr.shrunk) status = <span className="dd-chip dd-chip--warn">✓ fits (reduced type)</span>;
     else status = <span className="dd-chip dd-chip--ok">✓ fits{lineInfo}</span>;
   }
-  return (
-    <div className={`section-block section-block--${variant}`} ref={revealRef} data-reveal>
-      <div className={`section-block-header section-block-header--${variant}`} onClick={() => setOpen(o => !o)}>
-        <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
-        <span className="section-title-label">{title}</span>
-        {status}
-      </div>
-      <div className={`collapsible-content ${open ? 'open' : ''}`}>
-        <div className="section-body">{children}</div>
-      </div>
-    </div>
-  );
+  return <BigSection title={title} status={status}>{children}</BigSection>;
 }
 
 // ── Main editor ───────────────────────────────────────────────────────────
@@ -595,7 +583,7 @@ export default function DrinksDessertEditorPage() {
             ✏️ Every change you make here saves right away — every card must still fit before you can print.
           </div>
 
-          <div className="editor-scroll chef-mode">
+          <div className="editor-scroll chef-mode big-sections">
             <div className="weekend-instructions" style={{ margin: '12px 0 8px' }}>
               <p>Four cards, printed on <strong>two sheets</strong> (A: Signature Cocktails + Spritz Menu · B: Spirits &amp; Beer + Liquori). Signature Cocktails holds up to 7 drinks, with room for about one extra line of text. Add or remove items freely on Spirits &amp; Beer and Spritz — a card will tell you if it runs out of room. Liquori is a curated top-shelf list; talk to Joe before changing it rather than adding/removing freely.</p>
             </div>
@@ -603,7 +591,7 @@ export default function DrinksDessertEditorPage() {
             {/* Cocktails */}
             <div className="page-group">
               <div className="page-group-label">Sheet A · Left card</div>
-              <CardPanel title="Signature Cocktails" pageId="cocktails" report={report} variant="cocktails">
+              <CardPanel title="Signature Cocktails" pageId="cocktails" report={report}>
                 <EditableList
                   listId="cocktails" items={menu.cocktails} descMode="required" note
                   addLabel="+ Add cocktail" namePlaceholder="e.g. Negroni Sbagliato"
@@ -616,7 +604,7 @@ export default function DrinksDessertEditorPage() {
             {/* Spritz Menu */}
             <div className="page-group">
               <div className="page-group-label">Sheet A · Right card</div>
-              <CardPanel title="Spritz Menu" pageId="spritz" report={report} variant="spritz">
+              <CardPanel title="Spritz Menu" pageId="spritz" report={report}>
                 <label className="dd-shownew-toggle">
                   <input type="checkbox" checked={menu.spritz.showNew} onChange={e => setSpritzShowNew(e.target.checked)} />
                   Show the &ldquo;NEW&rdquo; label
@@ -672,7 +660,7 @@ export default function DrinksDessertEditorPage() {
             {/* Spirits */}
             <div className="page-group">
               <div className="page-group-label">Sheet B · Left card</div>
-              <CardPanel title="Spirits & Beer" pageId="spirits" report={report} variant="spirits">
+              <CardPanel title="Spirits & Beer" pageId="spirits" report={report}>
                 {SPIRIT_SUBS.map(sub => (
                   <div key={sub.key} className="dd-subsection">
                     <div className="dd-subsection-title">{sub.title}</div>
@@ -689,7 +677,7 @@ export default function DrinksDessertEditorPage() {
             {/* Liquori */}
             <div className="page-group">
               <div className="page-group-label">Sheet B · Right card</div>
-              <CardPanel title="Liquori" pageId="liquori" report={report} variant="liquori">
+              <CardPanel title="Liquori" pageId="liquori" report={report}>
                 <div className="weekend-instructions" style={{ margin: '0 0 10px' }}>
                   <p>Curated top-shelf list — highest price to lowest within each category, trimmed to keep all four roughly even. Treat changes here as a mini re-curation pass, not a routine add/remove.</p>
                 </div>
