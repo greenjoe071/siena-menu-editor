@@ -3,7 +3,7 @@ import { z } from 'zod/v4';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { createHash } from 'node:crypto';
 import { menuBlobStore } from './blob-store';
-import type { MenuQuestion } from './menu-notes';
+import { isSafetyClaim, type MenuQuestion } from './menu-notes';
 
 // ══════════════════════════════════════════════════════════════════════════
 // AI spelling + polish check (Oct 2026, Generic menu first).
@@ -20,7 +20,7 @@ import type { MenuQuestion } from './menu-notes';
 // Results are cached by content, so an unchanged menu isn't re-checked.
 
 const MODEL = 'claude-opus-5-6';
-const PROMPT_VERSION = 'v2';
+const PROMPT_VERSION = 'v3';
 const STORE = 'menu-editor';
 const HOUSE_KEY = 'spell-house-words';
 const CACHE_PREFIX = 'spell-cache-';
@@ -73,7 +73,7 @@ PART 2 — questions. The chef writes quickly and sometimes leaves out things gu
 Rules for questions:
 - "fieldId" is the id of that dish's description, or of its name if it has no description. Ask only about dishes, never about the menu name, the line under it, or a drink pairing.
 - One question per topic per dish. "question" is one short, plain question. "why" is at most one short sentence.
-- "choices" is 1 to 6 short, likely answers written exactly as they'd be added to the description ("Pine Nuts", "Linguine", "Grilled Chicken"), for the chef to pick from. Use an empty list for "mismatch".
+- "choices" is 1 to 6 short, likely answers written exactly as they'd be added to the description ("Pine Nuts", "Linguine", "Grilled Chicken"), for the chef to pick from. Only list things that may be IN the dish. Never offer a "free" or "without" choice ("Nut-Free Pesto", "Served without Pasta"): that would print an allergy promise nobody checked, and the chef already has a "no" button. Use an empty list for "mismatch".
 - If nothing is missing, return an empty list.`;
 
 function client(): Anthropic | null {
@@ -145,7 +145,7 @@ export async function checkMenu(menuName: string, fields: SpellField[]): Promise
   });
   const questions = response.parsed_output.questions
     .filter((q) => byId.has(q.fieldId))
-    .map((q) => ({ ...q, choices: q.choices.map((x) => x.trim()).filter(Boolean).slice(0, 6) }));
+    .map((q) => ({ ...q, choices: q.choices.map((x) => x.trim()).filter((x) => x && !isSafetyClaim(x)).slice(0, 6) }));
   const out: MenuCheck = { suggestions, questions };
   try { await store().set(key, JSON.stringify(out)); } catch { /* no cache — fine */ }
   return out;

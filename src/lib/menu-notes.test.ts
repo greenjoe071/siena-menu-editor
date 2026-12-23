@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToDescription, answer, carryAnswers, dishKey, isAnswered } from './menu-notes';
+import { addToDescription, answer, isSafetyClaim, carryAnswers, dishKey, isAnswered } from './menu-notes';
 
 describe('menu notes', () => {
   it('adds words tidily', () => {
@@ -14,6 +14,10 @@ describe('menu notes', () => {
     expect(isAnswered(s, a, 'nuts')).toBe(true);
     expect(isAnswered(s, b, 'nuts')).toBe(false);
     expect(isAnswered(carryAnswers(s, a, b), b, 'nuts')).toBe(true);
+  });
+  it('never offers an allergy promise', () => {
+    for (const w of ['Nut-Free Pesto', 'Dairy Free Dressing', 'Served without Pasta', 'No Nuts', 'Allergy Safe']) expect(isSafetyClaim(w)).toBe(true);
+    for (const w of ['Pine Nuts', 'Free-Range Chicken', 'Parmigiano-Reggiano', 'Nocciole']) expect(isSafetyClaim(w)).toBe(false);
   });
   it('forgets the oldest dishes past the limit', () => {
     let s = {};

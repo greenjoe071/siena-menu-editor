@@ -29,6 +29,11 @@ export const ALLERGENS: { name: string; choices: string[] }[] = [
 ];
 export const STANDING = 'standing-allergy';
 
+/** "Nut-Free Pesto" and the like: never offered as a one-tap answer, because
+ *  it would print an allergy promise nobody checked. */
+export const isSafetyClaim = (words: string) =>
+  /\bfree\b(?![- ]range)|\bwithout\b|\bsafe\b|^(no|not|non)\b/i.test(words);
+
 /** Add words to a description: noodles go first, everything else at the end. */
 export function addToDescription(desc: string, words: string, first = false): string {
   const add = words.trim().replace(/^[\s,]+|[\s,]+$/g, '');
