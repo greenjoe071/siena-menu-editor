@@ -13,14 +13,14 @@ import { isSafetyClaim, type MenuQuestion } from './menu-notes';
 //   misspelled — a wrong spelling ("Barbabieto" → "Barbabietole")
 //   style      — understandable but usually written another way
 //                ("Sauteed" → "Sautéed", "Mash Potatoes" → "Mashed Potatoes")
-// Since Dec 2026 it also asks questions about each dish: an allergen the
+// Since Dec 2026 it also asks questions about each dish: nuts the
 // description may have left out, a pasta with no noodle, a missing main
 // ingredient, a name that doesn't match its description.
 // It never changes anything; the editor shows suggestions and Chef chooses.
 // Results are cached by content, so an unchanged menu isn't re-checked.
 
 const MODEL = 'claude-opus-5-6';
-const PROMPT_VERSION = 'v3';
+const PROMPT_VERSION = 'v4';
 const STORE = 'menu-editor';
 const HOUSE_KEY = 'spell-house-words';
 const CACHE_PREFIX = 'spell-cache-';
@@ -28,7 +28,7 @@ const CACHE_PREFIX = 'spell-cache-';
 export interface SpellField { id: string; label: string; text: string }
 export interface SpellSuggestion { fieldId: string; original: string; suggestion: string; kind: 'misspelled' | 'style'; why: string }
 
-const TOPICS = ['nuts', 'peanuts', 'shellfish', 'fish', 'dairy', 'eggs', 'sesame', 'soy', 'wheat', 'noodle', 'main ingredient', 'sauce', 'cooking method', 'name'] as const;
+const TOPICS = ['nuts', 'noodle', 'main ingredient', 'sauce', 'cooking method', 'name'] as const;
 export interface MenuCheck { suggestions: SpellSuggestion[]; questions: MenuQuestion[] }
 
 const ResultSchema = z.object({
@@ -66,7 +66,7 @@ Rules:
 - If nothing is wrong, return an empty list.
 
 PART 2 — questions. The chef writes quickly and sometimes leaves out things guests need. For each dish (its name and description together), ask about what looks left out. You can't see the recipe, so ask; never state what is in the dish.
-- "allergy": the most important one. Ask when the dish, as named or described, is commonly made with a common or dangerous allergen that the words on the menu don't make plain to an ordinary guest. Nuts, peanuts, shellfish, fish and sesame matter most; also ask about dairy, eggs, soy and wheat when a guest wouldn't expect them. Examples: pesto (pine nuts or other nuts), romesco, amaretto, frangipane, mortadella (pistachio), Caesar or puttanesca (anchovy), a seafood broth or fumetto (shellfish), a creamy sauce or soup with no dairy named, tiramisù (eggs). Don't ask about an allergen the menu already names or obviously implies: walnuts, Parmesan, cream and prawns speak for themselves, and pasta or bread means wheat. When unsure about nuts, peanuts or shellfish, ask.
+- "allergy": nuts only (tree nuts and peanuts), topic "nuts". This is the most important question. Ask when the dish, as named or described, might well contain nuts and the menu doesn't name any. Examples: pesto (pine nuts), romesco, amaretto, frangipane, mortadella (pistachio), praline, gianduja, biscotti. Don't ask when the menu already names a nut, or about a dish that rarely has them. When a dish commonly has nuts and you're unsure, ask. Never ask about any other allergen (dairy, eggs, fish, shellfish, sesame, soy, wheat), under any kind.
 - "noodle": the dish seems to be a pasta but never says so, or doesn't say which noodle.
 - "missing": an important part of the dish is absent, such as the main ingredient or how it is cooked. Skip small details, and skip dishes that read fine.
 - "mismatch": the name and the description disagree (the name says shrimp, the description says scallops).
@@ -134,7 +134,7 @@ export async function checkMenu(menuName: string, fields: SpellField[]): Promise
   });
 
   // Anything but a complete answer is a failed check, never "nothing found" —
-  // Chef would read that as "no allergies missing".
+  // Chef would read that as "no nuts to worry about".
   if (response.stop_reason !== 'end_turn' || !response.parsed_output) throw new Error('incomplete-check');
   const byId = new Map(usable.map((f) => [f.id, f.text]));
   const houseLower = new Set(house.map((w) => w.toLowerCase()));
@@ -144,7 +144,7 @@ export async function checkMenu(menuName: string, fields: SpellField[]): Promise
     return !!text && s.original && text.includes(s.original) && s.original !== s.suggestion && !houseLower.has(s.original.trim().toLowerCase());
   });
   const questions = response.parsed_output.questions
-    .filter((q) => byId.has(q.fieldId))
+    .filter((q) => byId.has(q.fieldId) && (q.kind === 'allergy') === (q.topic === 'nuts'))
     .map((q) => ({ ...q, choices: q.choices.map((x) => x.trim()).filter((x) => x && !isSafetyClaim(x)).slice(0, 6) }));
   const out: MenuCheck = { suggestions, questions };
   try { await store().set(key, JSON.stringify(out)); } catch { /* no cache — fine */ }

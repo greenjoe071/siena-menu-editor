@@ -66,6 +66,9 @@ export interface MenuLandingProps {
   // Card-style nav + "Work on a New Menu" first, WITHOUT Chef's pop-ups
   // (Happy Hour, Generic). chefCoach implies this.
   cardNav?: boolean;
+  // Friendly line about listing nuts/allergens, under the nav cards (Dec 2026,
+  // Generic first; Joe's wording).
+  allergenNote?: boolean;
 }
 
 function PrintLinks({
@@ -137,7 +140,7 @@ type SectionKey = 'current' | 'new' | 'past';
 export default function MenuLanding({
   menuName, editHref, fixHref, apiBase, previewHref, printHref, currentDate,
   draftExists = false, published = [], printVariants, editOnly = false, plainNav = false, firstUse = false,
-  chefCoach = false, cardNav = false,
+  chefCoach = false, cardNav = false, allergenNote = false,
 }: MenuLandingProps) {
   const cards = chefCoach || cardNav;
   const pathname = usePathname();
@@ -205,6 +208,11 @@ export default function MenuLanding({
                   </span>
                 </button>
               ))}
+              {allergenNote && (
+                <p className="dl-allergen-note">
+                  Please include common allergens, like nuts, in the description. Our guests and servers really appreciate it.
+                </p>
+              )}
             </nav>
 
             <div className="dl-divider" />

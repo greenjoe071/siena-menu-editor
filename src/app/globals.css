@@ -1835,6 +1835,11 @@ a.dd-chooser-card:hover {
 .dinner-landing .dl-nav-item--card.active .dl-nav-label { color: #f5ead7; }
 .dinner-landing .dl-nav-item--card.active .dl-nav-hint { color: #cdb89a; }
 
+.dinner-landing .dl-allergen-note {
+  margin: 8px 4px 0; padding-left: 12px; border-left: 3px solid #b8821e;
+  font-size: 14px; line-height: 1.5; color: #4a3b2c;
+}
+
 /* Right-hand panes */
 .dinner-landing .dl-pane {
   border: none; border-radius: 14px; padding: 28px 30px;
@@ -2047,12 +2052,9 @@ a.dd-chooser-card:hover {
 .mn--red { background: #fdecea; color: #7a1712; border-color: #c0392b; }
 .mn--gold { background: #fdf3d7; color: #5c4508; border-color: #b8821e; }
 .mn--blue { background: #e6f0fa; color: #0c3a66; border-color: #1c5a94; }
-.mn--allergy { background: #fff; color: #7a1712; border-color: #c0392b; }
 .mn-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
-.mn-sub { margin-top: 10px; padding-top: 9px; border-top: 1px solid #e5b5b0; }
 .mn-btn { background: #fff; color: #2a1a0e; border: 1.5px solid #a89a7c; border-radius: 7px; padding: 7px 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .mn-btn:hover { background: #f6efe2; }
-.mn-btn[aria-pressed="true"] { background: #7a1712; color: #fff; border-color: #7a1712; }
 .mn-btn--add { border-color: #2f7d32; color: #1f5a22; }
 .mn-btn--yes { background: #2f7d32; color: #fff; border-color: #2f7d32; }
 .mn-btn--yes:hover { background: #256528; }

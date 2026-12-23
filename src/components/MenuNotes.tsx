@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ALLERGENS, type MenuQuestion } from '@/lib/menu-notes';
+import type { MenuQuestion } from '@/lib/menu-notes';
 
 // What "Check This Menu" found, shown right under the dish it's about
-// (Dec 2026, Generic Course Menu first). Red = misspelled or an allergy,
+// (Dec 2026, Generic Course Menu first). Red = misspelled or possible nuts,
 // gold = usually written another way, blue = something may be missing.
 // Every note can be answered or waved off; nothing changes without a click.
 
@@ -12,8 +12,7 @@ export interface SpellSuggestion { fieldId: string; original: string; suggestion
 
 export type MenuNote =
   | { type: 'spell'; key: string; fieldId: string; s: SpellSuggestion }
-  | { type: 'ask'; key: string; fieldId: string; q: MenuQuestion }
-  | { type: 'standing'; key: string; fieldId: string };
+  | { type: 'ask'; key: string; fieldId: string; q: MenuQuestion };
 
 export interface NoteActions {
   onUse: (n: Extract<MenuNote, { type: 'spell' }>) => void;
@@ -43,43 +42,14 @@ function Note({ n, onUse, onKeep, onAdd, onDismiss }: { n: MenuNote } & NoteActi
       </div>
     );
   }
-  if (n.type === 'ask') {
-    const allergy = n.q.kind === 'allergy';
-    return (
+  const allergy = n.q.kind === 'allergy';
+  return (
       <div className={`mn ${allergy ? 'mn--red' : 'mn--blue'}`} data-note>
-        {allergy && <strong>Allergy: </strong>}<strong>{n.q.question}</strong> {n.q.why}
+        {allergy && <strong>Nuts: </strong>}<strong>{n.q.question}</strong> {n.q.why}
         <Choices choices={n.q.choices} onAdd={(w) => onAdd(n, w)}>
           <button type="button" className="mn-btn" onClick={() => onDismiss(n)}>{FINE[n.q.kind]}</button>
         </Choices>
       </div>
-    );
-  }
-  return <Standing onAdd={(w) => onAdd(n, w)} onDone={() => onDismiss(n)} />;
-}
-
-/** Asked about every dish, because the AI can't see what's in the pan. */
-function Standing({ onAdd, onDone }: { onAdd: (words: string) => string | null; onDone: () => void }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const picked = ALLERGENS.find((a) => a.name === open);
-  return (
-    <div className="mn mn--allergy" data-note>
-      <strong>Does this dish have any of these that the description doesn{'\u2019'}t say?</strong>
-      <div className="mn-row">
-        {ALLERGENS.map((a) => (
-          <button key={a.name} type="button" className="mn-btn" aria-pressed={open === a.name}
-            onClick={() => setOpen(open === a.name ? null : a.name)}>{a.name}</button>
-        ))}
-      </div>
-      {picked && (
-        <div className="mn-sub">
-          Tap to add it to the description:
-          <Choices key={picked.name} choices={picked.choices} onAdd={(w) => { const no = onAdd(w); if (!no) setOpen(null); return no; }} />
-        </div>
-      )}
-      <div className="mn-row">
-        <button type="button" className="mn-btn mn-btn--yes" onClick={onDone}>No, the description says it all</button>
-      </div>
-    </div>
   );
 }
 

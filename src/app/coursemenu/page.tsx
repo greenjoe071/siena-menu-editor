@@ -25,6 +25,7 @@ export default async function CourseMenuLandingPage() {
       published={published.map((p) => ({ key: p.key, label: p.label, note: p.note }))}
       plainNav
       cardNav
+      allergenNote
       firstUse={!everPublished}
     />
   );

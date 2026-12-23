@@ -16,19 +16,6 @@ export interface MenuQuestion {
   choices: string[];                   // words Chef can tap to add
 }
 
-/** The standing question asked about every dish, whatever the AI says. */
-export const ALLERGENS: { name: string; choices: string[] }[] = [
-  { name: 'Nuts',      choices: ['Almonds', 'Hazelnuts', 'Pecans', 'Pine Nuts', 'Pistachios', 'Walnuts'] },
-  { name: 'Peanuts',   choices: ['Peanuts'] },
-  { name: 'Shellfish', choices: ['Shrimp', 'Crab', 'Lobster', 'Scallops', 'Clams', 'Mussels'] },
-  { name: 'Fish',      choices: ['Anchovies', 'Salmon', 'Tuna'] },
-  { name: 'Dairy',     choices: ['Butter', 'Cream', 'Parmesan', 'Mozzarella'] },
-  { name: 'Eggs',      choices: ['Egg'] },
-  { name: 'Sesame',    choices: ['Sesame'] },
-  { name: 'Soy',       choices: ['Soy'] },
-];
-export const STANDING = 'standing-allergy';
-
 /** "Nut-Free Pesto" and the like: never offered as a one-tap answer, because
  *  it would print an allergy promise nobody checked. */
 export const isSafetyClaim = (words: string) =>

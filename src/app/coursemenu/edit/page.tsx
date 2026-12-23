@@ -8,7 +8,7 @@ import EarlierVersions from '@/components/EarlierVersions';
 import ProblemPopup, { ProblemNote, type Problem, type PopupRequest } from '@/components/ProblemPopup';
 import { publishErrorMessage } from '@/lib/publish-error';
 import MenuNotes, { type MenuNote, type NoteActions, type SpellSuggestion } from '@/components/MenuNotes';
-import { STANDING, addToDescription, answer, carryAnswers, dishKey, isAnswered, type Answers, type MenuQuestion } from '@/lib/menu-notes';
+import { addToDescription, answer, carryAnswers, dishKey, isAnswered, type Answers, type MenuQuestion } from '@/lib/menu-notes';
 
 // Generic 2–4 course menu editor (handoff-coursemenu). Same flow as Tue–Wed:
 // /coursemenu/edit edits the draft, /coursemenu/fix (same component) edits the
@@ -191,7 +191,7 @@ function readAnswers(): Answers {
 function writeAnswers(a: Answers) {
   try { localStorage.setItem(ANSWERS_KEY, JSON.stringify(a)); } catch { /* full or blocked — just asked again */ }
 }
-const topicOf = (n: Exclude<MenuNote, { type: 'spell' }>) => n.type === 'standing' ? STANDING : `${n.q.kind}:${n.q.topic}`;
+const topicOf = (n: Exclude<MenuNote, { type: 'spell' }>) => `${n.q.kind}:${n.q.topic}`;
 const courseKey = (c: Course) => dishKey(c.title, c.desc);
 const fieldText = (m: CourseMenuData, id: string) => spellFields(m).find(f => f.id === id)?.text ?? '';
 
@@ -483,7 +483,7 @@ export default function CourseMenuEditorPage() {
   ];
   const askKeys = askItems.map(p => p.key).join('|');
 
-  // ── Check This Menu (spelling Oct 2026; questions + allergies Dec 2026) ──
+  // ── Check This Menu (spelling Oct 2026; questions + nuts Dec 2026) ──
   /** Change one field for Chef, keeping the answers already given for the dish. */
   function applyFix(fieldId: string, fix: (t: string) => string) {
     const m = menuRef.current;
@@ -513,10 +513,10 @@ export default function CourseMenuEditorPage() {
       const id = n.fieldId.split('.')[0];
       const c = menuRef.current?.courses.find(x => x.id === id);
       if (!c) return null;
-      const longer = addToDescription(c.desc, words, n.type === 'ask' && n.q.kind === 'noodle');
+      const longer = addToDescription(c.desc, words, n.q.kind === 'noodle');
       if (longer.length > L.courseDesc) return 'There\u2019s no room left in this description. Make it shorter, then add this.';
       applyFix(`${id}.desc`, () => longer);
-      if (n.type === 'ask') noteActions.onDismiss(n);   // the standing one stays, for a second allergen
+      noteActions.onDismiss(n);
       return null;
     },
     onDismiss: n => {
@@ -538,7 +538,7 @@ export default function CourseMenuEditorPage() {
         body: JSON.stringify({ menu: 'Generic course menu', fields: spellFields(m) }),
       });
       if (res.ok) result = await res.json();
-    } catch { /* offline or slow — the allergy question below is still asked */ }
+    } catch { /* offline or slow — said below the button */ }
     finally { clearTimeout(timer); }
 
     const answers = readAnswers();
@@ -553,7 +553,6 @@ export default function CourseMenuEditorPage() {
         const note: MenuNote = { type: 'ask', key: `ask-${dish}-${q.kind}:${q.topic}`, fieldId: q.fieldId, q };
         if (!isAnswered(answers, dish, topicOf(note)) && !found.some(f => f.key === note.key)) found.push(note);
       }
-      if (!isAnswered(answers, dish, STANDING)) found.push({ type: 'standing', key: `ask-${dish}-${STANDING}`, fieldId: `${c.id}.desc` });
     });
     // Skip anything about words Chef changed while the check was running.
     const now = menuRef.current ?? m;
@@ -564,16 +563,10 @@ export default function CourseMenuEditorPage() {
   }
   function noteProblems(found: MenuNote[], ok: boolean): Problem[] {
     const out: Problem[] = [];
-    const open = found.filter(n => n.type === 'standing');
-    if (open.length) out.push({
-      key: open.map(n => n.key).join('+'), target: spellTarget(open[0].fieldId), serious: true,
-      title: 'The allergy question hasn\u2019t been answered.',
-      body: `Look at ${open.map(n => spellFieldName(n.fieldId.replace('.desc', '.title'))).join(', ')}.`,
-    });
     for (const n of found) {
       if (n.type === 'ask') out.push({
         key: n.key, target: spellTarget(n.fieldId), serious: n.q.kind === 'allergy',
-        title: `${n.q.kind === 'allergy' ? 'Allergy: ' : ''}${n.q.question}`, body: `(${spellFieldName(n.fieldId.replace('.desc', '.title'))})`,
+        title: `${n.q.kind === 'allergy' ? 'Nuts: ' : ''}${n.q.question}`, body: `(${spellFieldName(n.fieldId.replace('.desc', '.title'))})`,
       });
       if (n.type === 'spell') out.push({
         key: n.key, target: spellTarget(n.fieldId),
@@ -585,7 +578,7 @@ export default function CourseMenuEditorPage() {
         keep: () => noteActions.onKeep(n),
       });
     }
-    if (!ok) out.push({ key: 'ask-unavailable', title: 'The spelling check isn\u2019t available right now.', body: 'Spelling and missing ingredients weren\u2019t checked.' });
+    if (!ok) out.push({ key: 'ask-unavailable', title: 'The spelling check isn\u2019t available right now.', body: 'Spelling, missing ingredients and nuts weren\u2019t checked.' });
     return out;
   }
 
@@ -865,9 +858,9 @@ export default function CourseMenuEditorPage() {
             <div className="check-status" aria-live="polite">
               {checkMsg && <div className="check-status--off">{checkMsg}</div>}
               {spellBusy ? 'This takes a few seconds.'
-                : notes === null ? 'Spelling in English and Italian, missing ingredients, and allergies'
+                : notes === null ? 'Spelling in English and Italian, missing ingredients, and possible nuts'
                 : openNotes.length ? `${openNotes.length} ${openNotes.length === 1 ? 'thing' : 'things'} to look at \u2014 marked under each dish`
-                : checkMsg ? '' : 'All done. The check can\u2019t see what\u2019s in the kitchen, so the chef has the last word on allergies.'}
+                : checkMsg ? '' : 'All done. If a dish has nuts the check didn\u2019t ask about, please add them.'}
             </div>
           </div>
         )}
