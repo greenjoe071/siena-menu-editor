@@ -503,6 +503,10 @@ export default function CourseMenuEditorPage() {
 
         <div className="editor-scroll chef-mode big-sections">
 
+          <p className="big-note" style={{ margin: '0 2px 12px', fontSize: '14px' }}>
+            This menu holds up to <strong>{MAX_DISHES} dishes</strong>: 2 to 4 courses, with up to {MAX_CHOICES} choices in each course.
+          </p>
+
           {/* Course count */}
           <div className="page-group">
             <div className="page-group-label">How many courses?</div>
