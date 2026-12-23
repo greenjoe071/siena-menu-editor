@@ -63,7 +63,7 @@ ${FILL_PAGE_JS}
   html = html.replace('</body>', () => printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
-  html = withPrintGuard(html, request.url, printWarnings('arw', data));
+  html = withPrintGuard(html, request.url, printWarnings('arw', data), { menu: 'arw', data, home: '/arw', query: `?style=${style}` });
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

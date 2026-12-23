@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection } from '@/components/BigSection';
-import ProblemPopup, { type Problem } from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar, type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck } from '@/lib/menu-checks';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems as pageFitProblems, useFitReport } from '@/lib/use-fit';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { publishErrorMessage } from '@/lib/publish-error';
 import {
@@ -132,15 +133,9 @@ function fitTarget(id?: string | null): string | undefined {
 }
 function fitProblems(fit: FitReport | null): Problem[] {
   if (!fit || fit.fits) return [];
-  return fit.problems.map((p, i): Problem => {
+  // Whether a page fits is measured separately (use-fit.ts).
+  return fit.problems.filter((p) => p.type !== 'page-overflow').map((p, i): Problem => {
     const key = `fit-${p.type}-${p.page ?? p.block ?? p.section ?? i}`;
-    if (p.type === 'page-overflow') {
-      const sid = p.section ?? null;
-      const label = sid ? (SECTION_LABELS[sid as SectionId] ?? ADDON_LABELS[sid.replace('-addons', '_addons')] ?? sid) : '';
-      return /7th Contorni/.test(p.message)
-        ? { key, target: 'section-contorni', title: `Page ${p.page} is too full.`, body: 'The 7th Contorni dish doesn\u2019t fit. Hide a Contorni dish or shorten something on page 2.' }
-        : { key, target: fitTarget(sid), title: `Page ${p.page} is too full.`, body: `Make something shorter on that page${label ? ` \u2014 ${label} is the biggest part` : ''}.` };
-    }
     if (p.type === 'addon-wrap') {
       const k = `${p.block}_addons`;
       return { key, target: k, title: `The ${ADDON_LABELS[k] ?? 'add-on'} line is too long.`, body: 'It has to fit on one line. Shorten a name, or hide an item.' };
@@ -618,11 +613,13 @@ export default function DinnerDraftEditorPage() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const prevJsonRef = useRef<string>('');
   // Fit check from the preview (validate.js). Joe, Oct 2026: typing ALWAYS
-  // saves; a menu that doesn't fit only blocks "Make This the Active Menu".
+  // saves; a menu that doesn't fit only blocks printing.
   const [fit, setFit] = useState<FitReport | null>(null);
+  const pageFit = useFitReport(iframeRef);
+  const fitProbs = [...(menu ? pageFitProblems(pageFit, { fields: checkFields(menu), paged: true }) : []), ...fitProblems(fit)];
   const check = useMenuCheck({
     menuName: 'Dinner menu', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? [...fitProblems(fit).map((p) => ({ ...p, serious: true })), ...dinnerChecks(menu)] : [],
+    problems: menu ? [...fitProbs.map((p) => ({ ...p, serious: true })), ...dinnerChecks(menu)] : [],
     fitPending: fit === null,
     go: (kind) => (kind === 'print' ? doPrint() : doPublish()),
   });
@@ -815,8 +812,9 @@ export default function DinnerDraftEditorPage() {
             </div>
           )}
 
-          <ProblemPopup problems={fitProblems(fit)} request={check.popupReq} onConfirm={check.confirmed} />
+          <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
 
+          <FitBar problems={fitProbs} />
           <div className="editor-scroll chef-mode big-sections">
             {/* Restaurant header */}
             <BigSection title="Restaurant Header" problem="header">

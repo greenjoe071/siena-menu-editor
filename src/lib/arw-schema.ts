@@ -65,6 +65,14 @@ export const ArwMenuSchema = z.object({
     entree:    courseSchema(8),
     dolci:     courseSchema(3),
   }),
+  // Lines that used to be locked in the design; missing = standard wording (arw-wording.ts).
+  wording: z.object({
+    dates:    z.string().optional(),
+    price:    z.string().optional(),
+    charity:  z.string().optional(),
+    weekly:   z.array(z.object({ day: z.string(), text: z.string() })).optional(),
+    footnote: z.string().optional(),
+  }).optional(),
   raw_warning: z.string().max(240).optional(),   // blank/missing = standard wording
 }).superRefine((data, ctx) => {
   noBannedWord(data.subtitle, ctx, ['subtitle']);

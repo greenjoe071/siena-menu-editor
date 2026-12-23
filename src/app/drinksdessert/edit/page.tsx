@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection } from '@/components/BigSection';
-import ProblemPopup from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar } from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, useFitReport } from '@/lib/use-fit';
+import type { FitReport } from '@/lib/fit-page';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { printProblems } from '@/lib/print-warnings';
 import {
@@ -51,15 +53,6 @@ interface DrinksDessertMenuData {
   spritz: Spritz;
 }
 
-// validate.js report shape
-interface PageReport {
-  id: string; fits: boolean; shrunk: boolean; overflowPx: number; worstList: string | null;
-  // Signature Cocktails only — hard caps (max 7 drinks, seed lines + 1)
-  itemCount?: number; maxItems?: number; itemCountOk?: boolean;
-  lines?: number; lineBudget?: number; lineBudgetOk?: boolean;
-}
-interface ValidateReport { fits: boolean; pages: PageReport[]; error?: string; }
-
 // ── Static config ─────────────────────────────────────────────────────────
 
 type SpiritKey = 'bourbon' | 'scotch' | 'beer';
@@ -102,6 +95,13 @@ const LIST_LABELS: Record<string, string> = {
 
 const CARD_LABELS: Record<string, string> = {
   cocktails: 'Signature Cocktails', spritz: 'Spritz Menu', spirits: 'Spirits & Beer', liquori: 'Liquori',
+};
+
+// Which cards each print choice uses.
+const PRINTS_CARDS: Record<string, string[]> = {
+  '': ['cocktails', 'spritz', 'spirits', 'liquori'],
+  '&sheet=a': ['cocktails', 'spritz'], '&sheet=b': ['spirits', 'liquori'],
+  '&page=cocktails': ['cocktails'], '&page=spritz': ['spritz'], '&page=spirits': ['spirits'], '&page=liquori': ['liquori'],
 };
 
 // Words the AI check reads. Bottles are names only, so just their spelling.
@@ -392,18 +392,14 @@ function SpritzEditableList({
 // ── Collapsible card panel ────────────────────────────────────────────────
 
 function CardPanel({
-  title, pageId, report, children,
+  title, pageId, fit, children,
 }: {
-  title: string; pageId: string; report: ValidateReport | null; children: React.ReactNode;
+  title: string; pageId: string; fit: FitReport | null; children: React.ReactNode;
 }) {
-  const pr = report?.pages.find(p => p.id === pageId);
-  let status: React.ReactNode = null;
-  if (pr) {
-    const lineInfo = pr.lineBudget ? ` · ${pr.lines}/${pr.lineBudget} lines` : '';
-    if (!pr.fits) status = <span className="dd-chip dd-chip--bad">⚠ too long{lineInfo}</span>;
-    else if (pr.shrunk) status = <span className="dd-chip dd-chip--warn">✓ fits (reduced type)</span>;
-    else status = <span className="dd-chip dd-chip--ok">✓ fits{lineInfo}</span>;
-  }
+  const status = !fit ? null
+    : fit.pages.includes(pageId) ? <span className="dd-chip dd-chip--bad">⚠ too long</span>
+    : fit.small?.includes(pageId) ? <span className="dd-chip dd-chip--warn">✓ fits (reduced type)</span>
+    : <span className="dd-chip dd-chip--ok">✓ fits</span>;
   return <BigSection title={title} status={status}>{children}</BigSection>;
 }
 
@@ -421,24 +417,26 @@ export default function DrinksDessertEditorPage() {
   const [saveMsg, setSaveMsg] = useState('');
   // Safety net: browser copy, retries, save-on-leave (see use-save-safety.tsx).
   const [loadedJson, setLoadedJson] = useState<string | null>(null);
-  // Page-fit problem shown in the footer — a warning only; saving never waits on it.
-  const [fitMsg, setFitMsg] = useState('');
   const { confirmSaved, banner: recoveryBanner } = useSaveSafety({
     storageKey: 'drinksdessert:fix', url: apiPath, payload: menu, loadedJson,
     setSaveStatus, setSaveMsg, onRestore: setMenu,
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fit = useFitReport(iframeRef);
+  // A card that's too long only stops the prints it's in.
+  const [printWhat, setPrintWhat] = useState('');
+  const fitFor = (only?: string[]) => (menu ? fitProblems(fit, { fields: checkFields(menu), lists: LIST_LABELS, cards: CARD_LABELS, only }) : []);
+  const fitProbs = fitFor();
   const check = useMenuCheck({
     menuName: 'Drinks menu', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? printProblems('drinksdessert', menu, saveStatus === 'error') : [],
+    problems: menu ? [...fitFor(PRINTS_CARDS[printWhat]), ...printProblems('drinksdessert', menu, saveStatus === 'error')] : [],
+    fitPending: fit === null,
     go: () => handlePrint(),
   });
-  const [report, setReport] = useState<ValidateReport | null>(null);
   const [previewUrl, setPreviewUrl] = useState('/drinksdessert-preview?src=current');
-  const iframeRef = useRef<HTMLIFrameElement>(null);
   const prevJsonRef = useRef<string>('');
-  const printSelectRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
     fetch(apiPath)
@@ -468,36 +466,6 @@ export default function DrinksDessertEditorPage() {
     } catch { setSaveStatus('error'); setSaveMsg('Network error'); }
   }, [apiPath]);
 
-  // Validation result → per-card status + gate the pending save.
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (!e.data || e.data.type !== 'SIENA_DRINKSDESSERT_VALIDATE_RESULT') return;
-      if (e.source !== iframeRef.current?.contentWindow) return;
-      const rep = e.data.report as ValidateReport;
-      setReport(rep);
-      if (rep.fits) {
-        setFitMsg('');
-      } else {
-        const bad = rep.pages.find(p => !p.fits);
-        const card = bad ? (CARD_LABELS[bad.id] ?? bad.id) : 'A card';
-        if (bad?.id === 'cocktails' && bad.itemCountOk === false) {
-          setFitMsg(`${card} holds at most ${bad.maxItems} drinks — remove one to add another.`);
-        } else if (bad?.id === 'cocktails' && bad.lineBudgetOk === false) {
-          setFitMsg(`${card} is out of room (${bad.lines} of ${bad.lineBudget} lines). Shorten a name, description, or note.`);
-        } else if (bad?.worstList === 'spritz-tagline') {
-          setFitMsg(`${card} — the tagline line is too long to fit on one line. Shorten it.`);
-        } else {
-          const worst = bad?.worstList ? LIST_LABELS[bad.worstList] ?? bad.worstList : null;
-          setFitMsg(worst
-            ? `${card} is too long — ${worst} is the largest section. Remove an item there, or shorten/remove a description.`
-            : `${card} is too long — remove an item or shorten a description.`);
-        }
-      }
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [saveToServer]);
-
   // Debounced edits → push to preview iframe for render + validate.
   useEffect(() => {
     if (!debouncedMenu || prevJsonRef.current === '') return;
@@ -510,8 +478,7 @@ export default function DrinksDessertEditorPage() {
   function handlePrint() {
     if (!menu) return;
     localStorage.setItem('siena-drinksdessert-print-data', JSON.stringify(menu));
-    const q = printSelectRef.current?.value ?? '';
-    window.open(`/drinksdessert-print?src=current${q}&warned=1`, '_blank');
+    window.open(`/drinksdessert-print?src=current${printWhat}&warned=1`, '_blank');
   }
 
   // ── Mutations ─────────────────────────────────────────────────────────────
@@ -560,17 +527,16 @@ export default function DrinksDessertEditorPage() {
   const saveStatusClass =
     saveStatus === 'saved' ? 'save-status saved' :
     saveStatus === 'saving' ? 'save-status saving' :
-    (saveStatus === 'error' || fitMsg) ? 'save-status error' : 'save-status';
+    saveStatus === 'error' ? 'save-status error' : 'save-status';
 
-  const anyOverflow = report ? !report.fits : false;
-  const taglineWrapped = report?.pages.find(p => p.id === 'spritz')?.worstList === 'spritz-tagline';
+  const taglineWrapped = !!fit?.taglineWraps;
 
   return (
     <MenuCheckProvider check={check}>
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
+      <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
         {/* ── Editor pane ─────────────────────────────────────────── */}
         <div className="editor-pane">
           <div className="editor-header">
@@ -580,18 +546,19 @@ export default function DrinksDessertEditorPage() {
           </div>
 
           <div className="draft-banner fix-banner">
-            ✏️ Every change you make here saves right away — every card must still fit before you can print.
+            ✏️ Every change you make here saves right away. If a card gets too long to print, you&rsquo;ll see exactly what to change.
           </div>
 
+          <FitBar problems={fitProbs} />
           <div className="editor-scroll chef-mode big-sections">
             <div className="weekend-instructions" style={{ margin: '12px 0 8px' }}>
-              <p>Four cards, printed on <strong>two sheets</strong> (A: Signature Cocktails + Spritz Menu · B: Spirits &amp; Beer + Liquori). Signature Cocktails holds up to 7 drinks, with room for about one extra line of text. Add or remove items freely on Spirits &amp; Beer and Spritz — a card will tell you if it runs out of room. Liquori is a curated top-shelf list; talk to Joe before changing it rather than adding/removing freely.</p>
+              <p>Four cards, printed on <strong>two sheets</strong> (A: Signature Cocktails + Spritz Menu · B: Spirits &amp; Beer + Liquori). Signature Cocktails holds up to 7 drinks. Add or remove items freely on Spirits &amp; Beer and Spritz — a card will tell you if it runs out of room. Liquori is a curated top-shelf list; talk to Joe before changing it rather than adding/removing freely.</p>
             </div>
 
             {/* Cocktails */}
             <div className="page-group">
               <div className="page-group-label">Sheet A · Left card</div>
-              <CardPanel title="Signature Cocktails" pageId="cocktails" report={report}>
+              <CardPanel title="Signature Cocktails" pageId="cocktails" fit={fit}>
                 <EditableList
                   listId="cocktails" items={menu.cocktails} descMode="required" note
                   addLabel="+ Add cocktail" namePlaceholder="e.g. Negroni Sbagliato"
@@ -604,7 +571,7 @@ export default function DrinksDessertEditorPage() {
             {/* Spritz Menu */}
             <div className="page-group">
               <div className="page-group-label">Sheet A · Right card</div>
-              <CardPanel title="Spritz Menu" pageId="spritz" report={report}>
+              <CardPanel title="Spritz Menu" pageId="spritz" fit={fit}>
                 <label className="dd-shownew-toggle">
                   <input type="checkbox" checked={menu.spritz.showNew} onChange={e => setSpritzShowNew(e.target.checked)} />
                   Show the &ldquo;NEW&rdquo; label
@@ -660,7 +627,7 @@ export default function DrinksDessertEditorPage() {
             {/* Spirits */}
             <div className="page-group">
               <div className="page-group-label">Sheet B · Left card</div>
-              <CardPanel title="Spirits & Beer" pageId="spirits" report={report}>
+              <CardPanel title="Spirits & Beer" pageId="spirits" fit={fit}>
                 {SPIRIT_SUBS.map(sub => (
                   <div key={sub.key} className="dd-subsection">
                     <div className="dd-subsection-title">{sub.title}</div>
@@ -677,7 +644,7 @@ export default function DrinksDessertEditorPage() {
             {/* Liquori */}
             <div className="page-group">
               <div className="page-group-label">Sheet B · Right card</div>
-              <CardPanel title="Liquori" pageId="liquori" report={report}>
+              <CardPanel title="Liquori" pageId="liquori" fit={fit}>
                 <div className="weekend-instructions" style={{ margin: '0 0 10px' }}>
                   <p>Curated top-shelf list — highest price to lowest within each category, trimmed to keep all four roughly even. Treat changes here as a mini re-curation pass, not a routine add/remove.</p>
                 </div>
@@ -699,10 +666,10 @@ export default function DrinksDessertEditorPage() {
           <CheckBar />
           <div className="editor-footer">
             <span className={saveStatusClass} style={{ flex: 1 }}>
-              {saveStatus === 'error' ? `⚠ ${saveMsg}` : fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves')}
+              {saveStatus === 'error' ? `⚠ ${saveMsg}` : (saveMsg || 'Auto-saves')}
             </span>
             <span className="dd-print-label">Print:</span>
-            <select ref={printSelectRef} className="dd-print-select" disabled={anyOverflow} defaultValue="">
+            <select className="dd-print-select" value={printWhat} onChange={e => setPrintWhat(e.target.value)}>
               <optgroup label="Full menu">
                 <option value="">Entire menu (all 4 pages)</option>
               </optgroup>
@@ -722,7 +689,7 @@ export default function DrinksDessertEditorPage() {
               getEditorMenu={() => menuRef.current}
               beforeReload={() => confirmSaved(JSON.stringify(menuRef.current))}
             />
-            <button className="btn-print" disabled={anyOverflow || check.busy} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={() => check.askOrGo('print')}>{check.busy ? 'Checking…' : 'Print'}</button>
+            <button className="btn-print" disabled={check.busy} onClick={() => check.askOrGo('print')}>{check.busy ? 'Checking…' : 'Print'}</button>
           </div>
         </div>
 

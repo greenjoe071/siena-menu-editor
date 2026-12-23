@@ -153,5 +153,5 @@
     return waitForLayout(doc).then(function () { return validate(doc); });
   }
 
-  return { validate: validate, waitForLayout: waitForLayout, renderAndValidate: renderAndValidate, CROP_LINE_IN: CROP_LINE_IN };
+  return { validate: validate, validatePage: validatePage, waitForLayout: waitForLayout, renderAndValidate: renderAndValidate, CROP_LINE_IN: CROP_LINE_IN };
 });

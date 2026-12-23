@@ -2006,6 +2006,26 @@ a.dd-chooser-card:hover {
 .pp-note { margin-top: 10px; background: #fdecea; color: #7a1712; border: 2px solid #c0392b; border-radius: 8px; padding: 10px 12px; font-size: 15px; font-weight: 600; line-height: 1.4; }
 @keyframes pp-flash-kf { 0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,0); } 25%, 75% { box-shadow: 0 0 0 8px rgba(192,57,43,.55); } }
 .pp-flash { animation: pp-flash-kf 1.6s ease-in-out 1; border-radius: 8px; }
+.pp-how { text-align: left; margin: 0 0 16px; }
+.pp-steps-title { font-size: 16px; font-weight: 700; color: #4a3a26; margin: 0 0 8px; }
+.pp-step { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; color: #2a1a0e; border: 2px solid #c9b79a; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; font-size: 16px; font-weight: 600; line-height: 1.35; cursor: pointer; }
+.pp-step:hover { border-color: #2f7d32; }
+.pp-step--plain { cursor: default; }
+.pp-step--plain:hover { border-color: #c9b79a; }
+.pp-step-go { flex-shrink: 0; color: #2f7d32; font-size: 14px; font-weight: 700; }
+.pp-choice { display: block; width: 100%; text-align: left; background: #eef6ee; color: #1f4d22; border: 2px solid #2f7d32; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; cursor: pointer; }
+.pp-choice:hover { background: #dfeede; }
+.pp-choice strong { display: block; font-size: 17px; }
+.pp-choice span { display: block; font-size: 15px; line-height: 1.4; margin-top: 2px; }
+.fit-bar { background: #fdecea; color: #7a1712; border-bottom: 2px solid #c0392b; padding: 10px 16px; font-size: 14px; line-height: 1.45; max-height: 40vh; overflow-y: auto; }
+.pp-more { background: none; border: none; color: #4a3a26; font-size: 15px; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 4px 2px; }
+.fit-bar summary { cursor: pointer; font-weight: 700; margin-top: 6px; }
+.fit-bar .pp-how { margin: 8px 0 0; }
+.fit-bar .pp-steps-title { font-size: 14px; margin-bottom: 6px; }
+.fit-bar .pp-step, .fit-bar .pp-choice { padding: 7px 12px; margin-bottom: 6px; font-size: 14px; }
+.fit-bar .pp-choice strong, .fit-bar .pp-choice span { font-size: 14px; }
+.room-bar { background: #eef6ee; color: #1f4d22; border-bottom: 2px solid #2f7d32; padding: 9px 16px; font-size: 14px; line-height: 1.45; }
+.room-bar button { margin-left: 8px; background: #fff; color: #1f4d22; border: 1.5px solid #2f7d32; border-radius: 7px; padding: 4px 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .pp-list li.pp-serious { color: #b3261e; }
 .pp-list li.pp-serious::marker { color: #b3261e; }
 .btn-show-dish:disabled { opacity: .45; cursor: not-allowed; }

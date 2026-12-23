@@ -182,8 +182,11 @@
 
   function renderPromo(doc, promo) {
     if (!promo) return;
-    if (isFilled(promo.eyebrow))  setText(doc, 'promo-eyebrow', promo.eyebrow);
-    if (isFilled(promo.headline)) setPromoHeadline(doc, promo.headline);
+    setText(doc, 'promo-eyebrow', isFilled(promo.eyebrow) ? promo.eyebrow : '');
+    setPromoHeadline(doc, isFilled(promo.headline) ? promo.headline : '');
+    // Both lines blank: take the whole box off, gold lines included.
+    const box = doc.querySelector('[data-promo]');
+    if (box) box.style.display = isFilled(promo.eyebrow) || isFilled(promo.headline) ? '' : 'none';
   }
 
   function renderEach(doc, list, renderer) {

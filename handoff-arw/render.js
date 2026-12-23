@@ -233,8 +233,45 @@
     for (var j = 0; j < heads.length; j++) heads[j].style.marginTop = wrapped ? '16pt' : '';
   }
 
+  // Dec 2026: lines Chef can now change. Missing = leave the template's own
+  // wording alone; blank = take that line off the menu.
+  function renderWording(doc, w) {
+    if (!w) return;
+    function one(sel) { return doc.querySelector(sel); }
+    function show(el, on) { if (el) el.style.display = on ? '' : 'none'; }
+    function dots(s) { return s.trim().replace(/\s*\u00b7\s*/g, ' \u00a0\u00b7\u00a0 '); }
+    if (typeof w.dates === 'string' && one('.hero-dates')) one('.hero-dates').textContent = w.dates.trim();
+    if (typeof w.price === 'string' && one('.hero-price')) {
+      var box = one('.hero-price'), dollar = box.querySelector('.dollar'), p = w.price.trim();
+      while (dollar.nextSibling) box.removeChild(dollar.nextSibling);
+      show(dollar, p);
+      box.appendChild(doc.createTextNode(p));
+    }
+    if (typeof w.charity === 'string' && one('.ctfb-text')) {
+      one('.ctfb-text').textContent = w.charity.trim();
+      show(one('.ctfb-row'), w.charity.trim());
+    }
+    if (Array.isArray(w.weekly) && one('.weekly-body')) {
+      var body = one('.weekly-body'), rows = w.weekly.filter(function (r) { return (r.day + r.text).trim(); });
+      body.textContent = '';
+      rows.forEach(function (r, i) {
+        if (i) body.appendChild(doc.createTextNode(' \u00a0\u00b7\u00a0 '));
+        var day = doc.createElement('strong');
+        day.textContent = r.day.trim();
+        body.appendChild(day);
+        body.appendChild(doc.createTextNode(' ' + r.text.trim()));
+      });
+      show(one('.weekly'), rows.length);
+    }
+    if (typeof w.footnote === 'string' && one('.footnote')) {
+      one('.footnote').textContent = dots(w.footnote);
+      show(one('.footnote'), w.footnote.trim());
+    }
+  }
+
   function render(document, data) {
     data = data || {};
+    renderWording(document, data.wording);
     setText(document, 'subtitle', data.subtitle);
     fillCocktail(document, data.cocktail);
 

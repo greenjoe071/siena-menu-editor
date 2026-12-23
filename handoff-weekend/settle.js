@@ -5,6 +5,9 @@
  * When the content would run past the bottom of the 8.5×11 page, this helper
  * sheds non-essential chrome one step at a time until the page fits.
  *
+ * SINCE DEC 2026 steps that remove something need Chef's OK first (see VALVES
+ * below), and a page that still doesn't fit can't print (src/lib/fit-page.ts).
+ *
  * v2 ladder order (owner-approved Oct 2026 — CHANGED from v1):
  *   1. v-days     — drop the "Thursday ◆ Friday ◆ Saturday" line
  *   2. v-tight    — tighten section / dish spacing
@@ -42,7 +45,34 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VALVES = ['v-days', 'v-tight', 'v-eyebrow', 'v-weekly', 'v-compact'];
+  // Dec 2026 (Joe): the page may tighten its spacing on its own, but a line or
+  // section only drops off when Chef chose that (make_room, set by render.js as
+  // data-room="1", or by the button on the print page).
+  var VALVES = ['v-tight', 'v-days', 'v-eyebrow', 'v-weekly', 'v-compact'];
+  var DROPS = {
+    'v-days':    ['.hero .meta', 'the \u201cThursday, Friday, Saturday\u201d line at the top'],
+    'v-eyebrow': ['.hero .eyebrow', 'the \u201cWeekend Specials\u201d line at the top'],
+    'v-weekly':  ['.weekly-wrap', 'the \u201cThroughout the Week\u201d section']
+  };
+
+  /** Read or set Chef's "leave things off to make room" choice. */
+  function room(on) {
+    var page = resolvePage();
+    if (!page) return false;
+    if (on === true) page.setAttribute('data-room', '1');
+    if (on === false) page.removeAttribute('data-room');
+    return page.getAttribute('data-room') === '1';
+  }
+
+  /** What is left off right now, in plain words. */
+  function off() {
+    var page = resolvePage(), out = [];
+    if (!page) return out;
+    Object.keys(DROPS).forEach(function (v) {
+      if (page.classList.contains(v) && page.querySelector(DROPS[v][0])) out.push(DROPS[v][1]);
+    });
+    return out;
+  }
 
   // The raw-food note must never be clipped by the printer, so a page that
   // carries it also keeps 0.3in clear at the bottom.
@@ -69,7 +99,12 @@
     if (fits(page)) return { applied: [], fits: true };
     var applied = [];
     for (var i = 0; i < VALVES.length; i++) {
-      if (VALVES[i] === 'v-compact' && !page.querySelector('.raw-note')) continue;
+      var chosen = page.getAttribute('data-room') === '1';
+      if (DROPS[VALVES[i]]) {
+        if (!chosen || !page.querySelector(DROPS[VALVES[i]][0])) continue;
+        if (VALVES[i] === 'v-weekly' && page.classList.contains('no-weekly')) continue; // already off
+      }
+      if (VALVES[i] === 'v-compact' && !chosen && !page.querySelector('.raw-note')) continue;
       page.classList.add(VALVES[i]);
       applied.push(VALVES[i]);
       if (fits(page)) return { applied: applied, fits: true };
@@ -91,5 +126,5 @@
 
   autorun();
 
-  return { settle: settle, VALVES: VALVES };
+  return { settle: settle, room: room, off: off, VALVES: VALVES };
 });

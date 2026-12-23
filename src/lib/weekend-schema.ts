@@ -61,6 +61,7 @@ export const WeekendMenuSchema = z.object({
     enabled: z.boolean().optional(),   // false = section off (missing = on)
     rows:  z.array(WeeklyRowSchema).length(4),
   }),
+  make_room: z.boolean().optional(),   // Chef chose: leave things off a full page (settle.js)
   policy_line: z.string().min(1).max(WEEKEND_CHAR_LIMITS.policyLine),
   raw_warning: z.string().max(WEEKEND_CHAR_LIMITS.rawWarning).optional(),   // blank/missing = standard wording
 });
@@ -93,6 +94,7 @@ export const WeekendDraftSchema = z.object({
       headline: z.string().max(L.weeklyHeadline), detail: z.string().max(L.weeklyDetail),
     })).length(4),
   }),
+  make_room: z.boolean().optional(),   // Chef chose: leave things off a full page (settle.js)
   policy_line: z.string().max(L.policyLine),
   raw_warning: z.string().max(L.rawWarning).optional(),
 }) as unknown as typeof WeekendMenuSchema;

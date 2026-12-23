@@ -8,14 +8,10 @@
  *   - At most COCKTAILS_MAX_ITEMS (7) drinks. The editor must not offer
  *     "add" once there are 7; a drink can only be REPLACED (edited in
  *     place, or deleted then re-added).
- *   - Total rendered text lines on the card (every cocktail name,
- *     description and note line, counted after wrapping) may not exceed
- *     COCKTAILS_LINE_BUDGET = seed baseline (25) + 1. The one spare line
- *     can land anywhere on the card — a longer description, a wrapping
- *     name, or a new note — but only one, total.
- *   - Lines are counted at normal type size only. The 1pt shrink step
- *     is NOT applied to Cocktails; over budget = blocked.
- *   - The crop-line / 11in checks still run as a backstop.
+ *   - SINCE DEC 2026 (Joe) there is no line budget: the card tightens the
+ *     space between drinks, then uses the 1pt shrink, until it clears the
+ *     crop line. See validateCocktails(). (It used to be 26 lines, and the
+ *     Thursday $10 callout made the real menu fail it.)
  * Liquori is curated by hand instead (see BUILD-SPEC.md §1c) but is
  * still measured here like any other card. Every save runs through this
  * validator, which is the single source of truth for "does this fit?"
@@ -115,13 +111,7 @@
   }
 
   // Signature Cocktails hard caps — see header + BUILD-SPEC.md §1d.
-  // COCKTAILS_BASELINE_LINES was measured in a real browser (Chromium,
-  // self-hosted Playfair + Google Fonts Montserrat loaded) against
-  // menu-data.json's 7 seed cocktails. Re-measure with countCocktailLines()
-  // if the owner ever changes the design or approves new seed copy.
   var COCKTAILS_MAX_ITEMS = 7;
-  var COCKTAILS_BASELINE_LINES = 25;
-  var COCKTAILS_LINE_BUDGET = COCKTAILS_BASELINE_LINES + 1;
 
   // Counts visual lines by collecting the distinct line-box tops of each
   // text run's client rects (works for wrapping inline + block text).
@@ -140,20 +130,28 @@
     return n;
   }
 
+  // Dec 2026 (Joe): the Thursday $10 callout pushed the real menu past the
+  // 26-line budget and switched Print off for good. The card now does what the
+  // others do: measure, and make itself fit. First it tightens the space between
+  // drinks (--t, 0 to 1, only as much as needed), then the one 1pt type step.
+  // Only a card that still doesn't clear the holder is "too long".
   function validateCocktails(page) {
-    page.classList.remove('shrink-1pt');
-    var itemCount = page.querySelectorAll('[data-list-id="cocktails"] .item').length;
-    var lines = countCocktailLines(page);
-    var itemCountOk = itemCount <= COCKTAILS_MAX_ITEMS;
-    var lineBudgetOk = lines <= COCKTAILS_LINE_BUDGET;
-    var r = checkBoth(page);
-    var fits = itemCountOk && lineBudgetOk && r.fits;
+    var r, t, shrunk;
+    for (shrunk = 0; shrunk < 2; shrunk++) {
+      page.classList.toggle('shrink-1pt', !!shrunk);
+      for (t = 0; t <= 1.001; t += 0.1) {
+        page.style.setProperty('--t', t.toFixed(1));
+        r = checkBoth(page);
+        if (r.fits) break;
+      }
+      if (r.fits) break;
+    }
+    if (r.fits && t === 0) page.style.removeProperty('--t');
     return {
-      id: 'cocktails', fits: fits, shrunk: false,
+      id: 'cocktails', fits: r.fits, shrunk: r.fits && !!shrunk,
       overflowPx: r.overflowPx, cropLineOk: r.cropLineOk, contentBottomIn: r.contentBottomIn,
-      itemCount: itemCount, maxItems: COCKTAILS_MAX_ITEMS, itemCountOk: itemCountOk,
-      lines: lines, lineBudget: COCKTAILS_LINE_BUDGET, lineBudgetOk: lineBudgetOk,
-      worstList: fits ? null : 'cocktails'
+      itemCount: page.querySelectorAll('[data-list-id="cocktails"] .item').length, maxItems: COCKTAILS_MAX_ITEMS,
+      lines: countCocktailLines(page), worstList: r.fits ? null : 'cocktails'
     };
   }
 
@@ -283,9 +281,8 @@
   }
 
   return {
-    validate: validate, waitForLayout: waitForLayout, renderAndValidate: renderAndValidate,
+    validate: validate, validatePage: validatePage, waitForLayout: waitForLayout, renderAndValidate: renderAndValidate,
     countCocktailLines: countCocktailLines,
-    CROP_LINE_IN: CROP_LINE_IN, COCKTAILS_MAX_ITEMS: COCKTAILS_MAX_ITEMS,
-    COCKTAILS_BASELINE_LINES: COCKTAILS_BASELINE_LINES, COCKTAILS_LINE_BUDGET: COCKTAILS_LINE_BUDGET
+    CROP_LINE_IN: CROP_LINE_IN, COCKTAILS_MAX_ITEMS: COCKTAILS_MAX_ITEMS
   };
 });

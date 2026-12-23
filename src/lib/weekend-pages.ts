@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderWeekendMenu } from '@/lib/render-weekend-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
 import { FILL_PAGE_JS } from '@/lib/fill-page';
+import { withFitCheck } from '@/lib/fit-page';
 import type { WeekendMenuData } from '@/lib/weekend-schema';
 
 // Preview + print pages for the two menus that share the Weekend design:
@@ -13,6 +14,7 @@ export interface WeekendPageConfig {
   readMenuBySrc: (src: string | null) => Promise<WeekendMenuData>;
   adaptTemplate: (template: string) => string;
   printKey: string;   // localStorage key the editor's Print button writes
+  home: string;       // the menu's own page, e.g. /weekend
 }
 
 const HANDOFF = join(process.cwd(), 'handoff-weekend');
@@ -34,8 +36,8 @@ export function makeWeekendPreview(cfg: WeekendPageConfig) {
   // section.remove() when dessert is null — once removed from a live DOM,
   // that element can't be re-added by a later render() call.
   //
-  // settle.js (SienaWeekendSettle) runs after every render to shed chrome
-  // when the page would overflow (eyebrow → day line → spacing → footer).
+  // settle.js (SienaWeekendSettle) runs after every render to tighten the
+  // page, and to leave things off only when Chef chose that (make_room).
   // It auto-runs once on load via its own autorun(); we also call it after
   // each postMessage update.
   // The template contains <script src="settle.js"></script>. Embedding it
@@ -70,6 +72,7 @@ window.addEventListener('message', function(e) {
   // Function replacer: `$` sequences in the injected JS must never be read as
   // String.replace patterns ($', $&…) — that silently corrupts the script.
   html = html.replace('</body>', () => liveScript + '\n</body>');
+  html = withFitCheck(html, data);
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -129,7 +132,7 @@ ${FILL_PAGE_JS}
   html = html.replace('</body>', () => printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
-  html = withPrintGuard(html, request.url, printWarnings('weekend', data));
+  html = withPrintGuard(html, request.url, printWarnings('weekend', data), { menu: 'weekend', data, home: cfg.home });
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

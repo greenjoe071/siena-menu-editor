@@ -7,9 +7,10 @@ import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
-import ProblemPopup from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar } from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, useFitReport } from '@/lib/use-fit';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { printProblems } from '@/lib/print-warnings';
 
@@ -69,7 +70,6 @@ const SECTION_NAMES: Record<string, string> = {
   'wines':         'Wine by the Glass',
   'beers':         'Bottled Beer',
 };
-function sectionLabel(id: string) { return SECTION_NAMES[id] ?? id; }
 
 // Words the AI check reads.
 function checkFields(m: MenuData): CheckField[] {
@@ -187,7 +187,9 @@ function CocktailRow({ item, onChange }: {
   item: Cocktail;
   onChange: (updated: Cocktail) => void;
 }) {
-  const hasFloater = item.floater.trim() !== '';
+  // Ticked stays ticked while the line is still empty, so there's a box to type in.
+  const [floaterOpen, setFloaterOpen] = useState(false);
+  const hasFloater = floaterOpen || item.floater.trim() !== '';
   return (
     <div className="dish-row" data-problem={`cocktail-${item.id}`}>
       <div className="dish-row-header">
@@ -240,7 +242,7 @@ function CocktailRow({ item, onChange }: {
             <input
               type="checkbox"
               checked={hasFloater}
-              onChange={e => onChange({ ...item, floater: e.target.checked ? ' ' : '' })}
+              onChange={e => { setFloaterOpen(e.target.checked); if (!e.target.checked) onChange({ ...item, floater: '' }); }}
             />
             Floater / upgrade option
           </label>
@@ -248,7 +250,7 @@ function CocktailRow({ item, onChange }: {
             <div className="field-group" style={{ marginTop: '8px' }}>
               <label>Floater line (e.g. Grand Marnier or Herradura Reposado floater $3)</label>
               <input
-                value={item.floater.trim()}
+                value={item.floater}
                 maxLength={120}
                 onChange={e => onChange({ ...item, floater: e.target.value })}
                 placeholder="Grand Marnier or Herradura Reposado floater $3"
@@ -358,24 +360,21 @@ export default function HappyhourEditorPage() {
   const [saveMsg, setSaveMsg] = useState('');
   // Safety net: browser copy, retries, save-on-leave (see use-save-safety.tsx).
   const [loadedJson, setLoadedJson] = useState<string | null>(null);
-  // Page-fit problem shown in the footer — a warning only; saving never waits on it.
-  const [fitMsg, setFitMsg] = useState('');
   const { confirmSaved, banner: recoveryBanner } = useSaveSafety({
     storageKey: 'happyhour:' + (isFix ? 'fix' : 'draft'), url: apiPath, payload: menu, loadedJson,
     setSaveStatus, setSaveMsg, onRestore: setMenu,
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fit = useFitReport(iframeRef);
+  const fitProbs = menu ? fitProblems(fit, { fields: checkFields(menu) }) : [];
   const check = useMenuCheck({
-    menuName: 'Happy hour menu', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? printProblems('happyhour', menu, saveStatus === 'error') : [],
+    menuName: 'Happy hour menu', menu, setMenu, menuRef, fields: checkFields, fitPending: fit === null,
+    problems: menu ? [...fitProbs, ...printProblems('happyhour', menu, saveStatus === 'error')] : [],
     go: (kind) => (kind === 'print' ? doPrint() : handlePublish()),
   });
-  // null = not yet validated; true = fits; false = overflow
-  const [validationFits, setValidationFits] = useState<boolean | null>(null);
-  const [worstSection, setWorstSection] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState(`/happyhour-preview?src=${isFix ? 'current' : 'draft'}`);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
   const prevJsonRef = useRef<string>('');
   // Queue: when user edits, we stash the data here; save fires after validation confirms fit
 
@@ -410,27 +409,6 @@ export default function HappyhourEditorPage() {
       setTimeout(() => setSaveStatus('idle'), 3000);
     } catch { setSaveStatus('error'); setSaveMsg('Network error'); }
   }, [apiPath]);
-
-  // Listen for validation results posted back from the preview iframe
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (!e.data || e.data.type !== 'SIENA_HAPPYHOUR_VALIDATE_RESULT') return;
-      // Only the editor's own preview — not an Earlier Versions preview.
-      if (e.source !== iframeRef.current?.contentWindow) return;
-      const result = e.data.result as { fits: boolean; worstSection?: string | null; overflowPx?: number };
-      setValidationFits(result.fits);
-      if (result.fits) {
-        setWorstSection(null);
-        setFitMsg('');
-      } else {
-        setWorstSection(result.worstSection ?? null);
-        const section = result.worstSection ? sectionLabel(result.worstSection) : 'the page';
-        setFitMsg(`Content overflows in "${section}" — try shortening a description`);
-      }
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [saveToServer]);
 
   // Debounce menu edits → send to iframe for live preview + validation
   const debouncedMenu = useDebounce(menu, 600);
@@ -486,19 +464,13 @@ export default function HappyhourEditorPage() {
   const saveStatusClass =
     saveStatus === 'saved'  ? 'save-status saved'  :
     saveStatus === 'saving' ? 'save-status saving' :
-    (saveStatus === 'error' || fitMsg) ? 'save-status error'  : 'save-status';
-
-  const overflowSection = validationFits === false && worstSection ? sectionLabel(worstSection) : null;
-
-  // Marks the section the page-fit check points at.
-  const tooLong = (title: string) =>
-    overflowSection === title ? <span className="dd-chip dd-chip--bad">too long</span> : undefined;
+    saveStatus === 'error' ? 'save-status error'  : 'save-status';
 
   return (
     <MenuCheckProvider check={check}>
     <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
+      <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
       {/* ── Editor pane ───────────────────────────────────────────── */}
       <div className="editor-pane">
         <div className="editor-header">
@@ -507,25 +479,16 @@ export default function HappyhourEditorPage() {
             <Link href="/" className="btn-home">🏠 Home</Link>
         </div>
 
-        {/* Overflow warning banner */}
-        {overflowSection && (
-          <div style={{
-            background: '#7f1d1d', color: '#fecaca', fontSize: '13px',
-            padding: '8px 16px', borderBottom: '1px solid #991b1b',
-          }}>
-            ⚠ Content overflows in <strong>{overflowSection}</strong> — try shortening a description. Your changes are saved — it just won’t print right until it fits.
-          </div>
-        )}
-
           {isFix && (
             <div className="draft-banner fix-banner">
               ✏️ You&rsquo;re editing the <strong>active menu</strong>. Every change saves right away — there&rsquo;s no draft and no publish step.
             </div>
           )}
+        <FitBar problems={fitProbs} />
         <div className="editor-scroll chef-mode big-sections">
 
           {/* HH Specials */}
-          <BigSection title="The Specials" count={`${menu.hh_specials.length} specials`} status={tooLong('The Specials')}>
+          <BigSection title="The Specials" count={`${menu.hh_specials.length} specials`}>
             <div className="chef-items">
               {menu.hh_specials.map((item, i) => (
                 <HhSpecialRow key={item.id} item={item} onChange={u => updateArrayItem('hh_specials', i, u)} />
@@ -534,7 +497,7 @@ export default function HappyhourEditorPage() {
           </BigSection>
 
           {/* Small Plates */}
-          <BigSection title="Small Plates" count={`${menu.small_plates.length} dishes`} status={tooLong('Small Plates')}>
+          <BigSection title="Small Plates" count={`${menu.small_plates.length} dishes`}>
             <div className="chef-items">
               {menu.small_plates.map((item, i) => (
                 <SmallPlateRow key={item.id} item={item} onChange={u => updateArrayItem('small_plates', i, u)} />
@@ -543,7 +506,7 @@ export default function HappyhourEditorPage() {
           </BigSection>
 
           {/* Cocktails */}
-          <BigSection title="Signature Cocktails" count={`${menu.cocktails.length} drinks`} status={tooLong('Signature Cocktails')}>
+          <BigSection title="Signature Cocktails" count={`${menu.cocktails.length} drinks`}>
             <div className="chef-items">
               {menu.cocktails.map((item, i) => (
                 <CocktailRow key={item.id} item={item} onChange={u => updateArrayItem('cocktails', i, u)} />
@@ -552,7 +515,7 @@ export default function HappyhourEditorPage() {
           </BigSection>
 
           {/* Wine */}
-          <BigSection title="Wine by the Glass" count={`${menu.wines.length} wines`} status={tooLong('Wine by the Glass')}>
+          <BigSection title="Wine by the Glass" count={`${menu.wines.length} wines`}>
             <div className="chef-items">
               {menu.wines.map((item, i) => (
                 <WineRow key={item.id} item={item} onChange={u => updateArrayItem('wines', i, u)} />
@@ -561,7 +524,7 @@ export default function HappyhourEditorPage() {
           </BigSection>
 
           {/* Beer */}
-          <BigSection title="Bottled Beer" count={`${menu.beers.length} beers`} status={tooLong('Bottled Beer')}>
+          <BigSection title="Bottled Beer" count={`${menu.beers.length} beers`}>
             <div className="chef-items">
               {menu.beers.map((item, i) => (
                 <BeerRow key={item.id} item={item} onChange={u => updateArrayItem('beers', i, u)} />
@@ -570,9 +533,9 @@ export default function HappyhourEditorPage() {
           </BigSection>
 
           {/* Bar Promo */}
-          <BigSection title="Bar Promo" problem="promo" status={tooLong('Bar Promo')}>
+          <BigSection title="Bar Promo" problem="promo">
             <div className="field-group">
-              <label>Eyebrow (small uppercase line)</label>
+              <label>Eyebrow (small uppercase line). Clear both lines to take the promo off the menu.</label>
               <input
                 value={menu.promo.eyebrow}
                 maxLength={80}
@@ -606,7 +569,7 @@ export default function HappyhourEditorPage() {
           )}
         </CheckBar>
         <div className="editor-footer">
-          <span className={saveStatusClass}>{saveStatus !== 'error' && fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves')}</span>
+          <span className={saveStatusClass}>{saveMsg || 'Auto-saves'}</span>
           <EarlierVersions
             apiPath={apiPath} previewBase="/happyhour-preview" isFix={isFix}
             getEditorMenu={() => menuRef.current}
@@ -614,8 +577,7 @@ export default function HappyhourEditorPage() {
           />
           <button
             className="btn-print"
-            disabled={validationFits === false || check.busy}
-            title={validationFits === false ? 'Fix overflow before printing' : undefined}
+            disabled={check.busy}
             onClick={() => check.askOrGo('print')}
           >
             {check.busy ? 'Checking…' : 'Print Menu'}
@@ -627,11 +589,6 @@ export default function HappyhourEditorPage() {
       <div className="preview-pane">
         <div className="preview-toolbar">
           <span>Live preview</span>
-          {validationFits === false && (
-            <span style={{ color: '#fca5a5', fontSize: '12px', marginLeft: '8px' }}>
-              ⚠ Overflow
-            </span>
-          )}
           <button
             className="btn-ghost"
             style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)', fontSize: '12px', padding: '4px 10px', marginLeft: 'auto' }}

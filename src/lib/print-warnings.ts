@@ -1,13 +1,15 @@
 // Pre-print sanity warnings (Oct 2026, Joe): before any menu prints, point
 // out things that are almost certainly mistakes and let the person print
-// anyway — never blocks printing. Data checks (here):
+// anyway. Data checks (here):
 //   - a section with dishes but no title
 //   - an item with no price / a prix-fixe menu with no price
 //   - an item with a description or price but no name (prints as a gap)
 //   - an odd-looking price ("1 8", "18.", "$$18"), or one list mixing "$18"
 //     and "18"
 //   - the same dish listed twice
-// Plus a layout check done on the print page itself ("doesn't seem to fit").
+// Plus the fit check, done on the print page itself. Since Dec 2026 (Joe) a menu
+// that truly doesn't fit can NOT print: the page says what to change instead
+// (fit-page.ts). Private Dining still has the older "Print anyway?" question.
 //
 // Used in two places with the same rules:
 //   - editors: printProblems() in the "Is this on purpose?" pop-up (Dinner and
@@ -18,6 +20,7 @@
 //     data warnings aren't asked twice; the fit check still runs there.
 
 import type { Problem } from '@/components/ProblemPopup';
+import { withFitCheck } from './fit-page';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Data = any;
@@ -166,6 +169,7 @@ const CHECKS: Record<PrintMenuId, (d: Data, c: Checker) => void> = {
     });
   },
   arw(d, c) {
+    if (typeof d?.wording?.price === 'string' && !has(d.wording.price)) c.out.push('The menu has no price at the top');
     for (const [k, co] of Object.entries<Data>(d?.courses ?? {})) {
       // Upcharges are optional by design — check their format only.
       c.list(co?.items, k, (it) => (has(it?.upcharge) ? [it.upcharge] : []));
@@ -187,6 +191,16 @@ export function printWarnings(menu: PrintMenuId, data: Data): string[] {
 }
 
 export const UNSAVED_WARNING = 'Your latest changes are NOT saved yet — the printout will include them, but they will be gone if you leave this page';
+
+/** Things a menu can't print without (Joe, Dec 2026: no blank Tue–Wed price). */
+export function printBlockers(menu: PrintMenuId, d: Data): string[] {
+  if (menu !== 'tueswed') return [];
+  const out: string[] = [];
+  if (d?.special && !has(d.special.title)) out.push('The Tuesdays Only box has no dish name.');
+  if (d?.special && !has(d.special.price)) out.push('The Tuesdays Only dish has no price.');
+  if (!has(d?.price)) out.push('The three-course menu has no price.');
+  return out;
+}
 
 /** Editor side: the same warnings, as items for the "Is this on purpose?" pop-up. */
 export function printProblems(menu: PrintMenuId, data: Data, saveFailed = false): Problem[] {
@@ -218,18 +232,111 @@ const ONE_SHEET_CLAMP = `<script>(function(){var id='siena-one-sheet';function a
   `document.head.appendChild(el);}else if(n!==1&&el){el.remove();}}` +
   `document.addEventListener('DOMContentLoaded',apply);window.addEventListener('load',apply);window.addEventListener('beforeprint',apply);})();</script>`;
 
-export function withPrintGuard(html: string, requestUrl: string, warnings: string[]): string {
+export function withPrintGuard(html: string, requestUrl: string, warnings: string[], fit?: { menu: PrintMenuId; data: Data; home: string; query?: string }): string {
+  if (fit) return withFitGuard(html, requestUrl, warnings, fit);
+  // Private Dining (still being built): the question it always asked.
   const params = new URL(requestUrl).searchParams;
   const warned = params.get('warned') === '1';
-  // &fitwarned=1: the editor's pop-up already asked about fit (Generic, Oct 2026).
   const fitWarned = params.get('fitwarned') === '1';
   const data = JSON.stringify(warned ? [] : warnings).replace(/<\/script/gi, '<\\/script');
-  const fit = JSON.stringify(FIT_WARNING);
+  const msg = JSON.stringify(FIT_WARNING);
   const guard = `<script>(function(){if(window.top!==window)return;var p=window.print.bind(window),ok=null,W=${data};` +
     `function overflows(){var ps=document.querySelectorAll('.page,.menu-page');for(var i=0;i<ps.length;i++){var pg=ps[i];` +
     `if(!pg.getClientRects().length)continue;var pr=pg.getBoundingClientRect(),els=pg.querySelectorAll('*');` +
     `for(var j=0;j<els.length;j++){var r=els[j].getBoundingClientRect();if(r.height&&r.width&&r.bottom>pr.bottom+1)return true;}}return false;}` +
-    `window.print=function(){if(ok===null){var w=W.slice();try{if(${fitWarned ? 'false' : 'overflows()'})w.unshift(${fit});}catch(_){}` +
+    `window.print=function(){if(ok===null){var w=W.slice();try{if(${fitWarned ? 'false' : 'overflows()'})w.unshift(${msg});}catch(_){}` +
     `ok=!w.length||window.confirm('Heads up before printing:\\n\\n\\u2022 '+w.join('\\n\\u2022 ')+'\\n\\nPrint anyway?');}if(ok)p();};})();</script>`;
   return html.replace(/<body[^>]*>/i, (m) => m + ONE_SHEET_CLAMP + guard);
 }
+
+// Every other menu: if it doesn't fit (or a price it can't go without is
+// blank), window.print() shows a notice with what to change, and doesn't print.
+// The notice is drawn by the page itself, so it works however Print was reached:
+// the editor, a landing page, a Past Menu, or the button on a View page.
+function withFitGuard(html: string, requestUrl: string, warnings: string[], fit: { menu: PrintMenuId; data: Data; home: string; query?: string }): string {
+  const params = new URL(requestUrl).searchParams;
+  const warned = params.get('warned') === '1';
+  const src = params.get('src') ?? 'current';
+  const past = src.includes('published-');
+  const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+  const guard = `<script>(${printGate.toString()})(${json({
+    warnings: warned ? [] : warnings,
+    // Opened from the editor: it already checked the newest words, saved or not.
+    blockers: warned ? [] : printBlockers(fit.menu, fit.data),
+    editor: warned, past, key: fit.home === '/dinner' ? 'siena-print-data' : `siena${fit.home.replace('/', '-')}-print-data`,
+    href: past ? fit.home : `${fit.home}/${src === 'draft' ? 'edit' : 'fix'}${fit.query ?? ''}`,
+  })});</script>`;
+  return withFitCheck(html, fit.data)
+    .replace('</head>', () => `<style>${GATE_CSS}</style></head>`)
+    // The real <body>, right after </head>: the Drinks design file also says
+    // "<body>" in a note in its styles, and that's where this used to land.
+    .replace(/<\/head>\s*<body[^>]*>/i, (m) => m + ONE_SHEET_CLAMP + guard);
+}
+
+const GATE_CSS = `#siena-gate{position:fixed;inset:0;z-index:99999;background:rgba(20,12,6,.6);display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif}
+#siena-gate .box{background:#fff;color:#2a1a0e;border-radius:16px;border-top:8px solid #c0392b;width:min(560px,100%);max-height:90vh;overflow-y:auto;box-sizing:border-box;padding:28px 30px;font-size:17px;line-height:1.5;text-align:left}
+#siena-gate h2{font:800 23px/1.25 system-ui,sans-serif;color:#7a1712;margin:0 0 8px}
+#siena-gate p{margin:0 0 12px;font:inherit}
+#siena-gate ul{margin:0 0 16px;padding-left:22px}
+#siena-gate li{margin-bottom:6px}
+#siena-gate .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#siena-gate button,#siena-gate a{font:700 16px/1.3 system-ui,sans-serif;border-radius:10px;padding:12px 20px;cursor:pointer;text-decoration:none;border:2px solid #2f7d32;background:#2f7d32;color:#fff}
+#siena-gate .alt{background:#fff;color:#1f4d22}
+@media print{#siena-gate{display:none!important}}`;
+
+// Runs in the print page, NOT on the server: it is turned into text above, so it
+// can only use what's inside it and the page's own globals.
+/* eslint-disable */
+function printGate(o: any) {
+  var w: any = window, d = document;
+  if (w.top !== w) return;
+  // Opened from the editor: the words being printed are the ones it just handed
+  // over (the page's own script picks them up right after this), not the saved copy.
+  try { var typed = o.editor && localStorage.getItem(o.key); if (typed) w.SienaFit.remember(JSON.parse(typed)); } catch (_) {}
+  var print = w.print.bind(w), ok: boolean | null = null;
+  function gate(title: string, body: string, items: string[], after: string, leave: string[] | null) {
+    var old = d.getElementById('siena-gate'); if (old) old.remove();
+    var g = d.createElement('div'); g.id = 'siena-gate';
+    var b = d.createElement('div'); b.className = 'box'; g.appendChild(b);
+    function add(tag: string, text: string, to?: any) { var e = d.createElement(tag); e.textContent = text; (to || b).appendChild(e); return e; }
+    add('h2', title); if (body) add('p', body);
+    if (after) add('p', after).style.fontWeight = '700';
+    if (items.length) { var ul = d.createElement('ul'); b.appendChild(ul); items.forEach(function (t) { add('li', t, ul); }); }
+    var btns = d.createElement('div'); btns.className = 'btns'; b.appendChild(btns);
+    if (o.editor && w.opener) add('button', 'Close this and fix it in the editor', btns).onclick = function () { w.close(); };
+    else { var a = add('a', o.past ? 'Go back to the menu page' : 'Open the editor and fix it', btns) as any; a.href = o.href; }
+    if (leave) {
+      var x = add('button', 'Print it without ' + leave.join(' and '), btns); x.className = 'alt';
+      x.onclick = function () { g.remove(); w.SienaFit.leaveOff(true); ok = null; w.print(); };
+    }
+    d.body.appendChild(g);
+  }
+  // Lay the page out with its real fonts first. Asked too early, the browser
+  // measures (and prints) stand-in fonts, and a menu that's too long looks fine.
+  w.print = function () {
+    d.body.getBoundingClientRect();
+    var late = new Promise(function (go) { setTimeout(go, 4000); }); // a font that never arrives can't block a print
+    Promise.race([(d as any).fonts.ready, late]).then(function () { try { w.SienaFit.refit(); } catch (_) {} setTimeout(checkThenPrint, 30); });
+  };
+  function checkThenPrint() {
+    var r: any = null;
+    if (o.blockers.length) {
+      gate('This menu can\u2019t print yet', '', o.blockers, 'Add what\u2019s missing first:', null); return;
+    }
+    try { r = w.SienaFit.check(true, 2500); } catch (_) {} // a broken check must never stop a print
+    if (r && !r.fits) {
+      var lost = r.lost[0] ? '\u201c' + (r.lost[0].length > 60 ? r.lost[0].slice(0, 58) + '\u2026' : r.lost[0]) + '\u201d' : 'the last line';
+      var steps = r.steps.map(function (s: any) {
+        return s.kind === 'remove' ? 'Take ' + s.count + (s.count === 1 ? ' item' : ' items') + ' off the ' + s.text.split('-').pop() + ' list'
+          : 'Shorten ' + (s.dish ? 'the \u201c' + s.dish + '\u201d description' : '\u201c' + (s.text.length > 60 ? s.text.slice(0, 58) + '\u2026' : s.text) + '\u201d') + ' by about ' + s.letters + (s.letters === 1 ? ' letter' : ' letters');
+      });
+      gate('This menu doesn\u2019t fit the page, so it can\u2019t print yet',
+        r.why.indexOf('cut') < 0 && r.why.indexOf('overlap') >= 0 ? 'Right now ' + lost + ' would print on top of other words.' : 'Right now ' + lost + ' would be cut off.',
+        steps, !steps.length ? 'Make a description shorter, or take a dish off.' : r.solved ? 'To make it fit:' : 'It\u2019s well over. Start with these:', r.leaveOff);
+      return;
+    }
+    if (ok === null) ok = !o.warnings.length || w.confirm('Heads up before printing:\n\n\u2022 ' + o.warnings.join('\n\u2022 ') + '\n\nPrint anyway?');
+    if (ok) print();
+  }
+}
+/* eslint-enable */

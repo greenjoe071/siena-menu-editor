@@ -7,9 +7,11 @@ import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField } from '@/components/BigSection';
 import { publishErrorMessage } from '@/lib/publish-error';
-import ProblemPopup from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar, type Problem } from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, useFitReport } from '@/lib/use-fit';
+import { ARW_WORDING, type ArwWording } from '@/lib/arw-wording';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { printProblems } from '@/lib/print-warnings';
 
@@ -41,6 +43,7 @@ interface ArwMenuData {
     entree: ArwCourse;
     dolci: ArwCourse;
   };
+  wording?: ArwWording;   // lines that used to be locked; missing = the standard wording
   raw_warning?: string;   // blank/missing = the standard wording
 }
 
@@ -48,10 +51,8 @@ type ArwStyle = 'classic' | 'left-aligned';
 type CourseKey = 'antipasti' | 'entree' | 'dolci';
 
 interface Violation { field: string; rule: string; lines: number | null }
-// `fits` is driven only by per-field line-count violations — page-level
-// overflowPx/pageFits are informational only (see validate.js for why: the
-// on-screen scrollHeight check has repeatedly diverged from real printed
-// output on this handoff and no longer gates Save/Print).
+// Per-field notes only ("wraps to 2 lines"). Whether the page really fits is
+// measured separately (use-fit.ts); only that can stop a print.
 interface ValidateReport { fits: boolean; overflowPx: number; pageFits: boolean; violations: Violation[]; worstField: string | null }
 
 const STYLE_LABEL: Record<ArwStyle, string> = { classic: 'Two-Column Classic', 'left-aligned': 'Left-Aligned' };
@@ -83,7 +84,33 @@ function checkFields(m: ArwMenuData): CheckField[] {
     ...COURSES.flatMap((c) => m.courses[c.key].items.flatMap((it, i) => dish(m, ['courses', c.key, 'items', i], {
       id: `dish-${it.id}`, at: `dish-${it.id}`, label: `${c.title} dish`, max: L.desc,
     }))),
+    field(m, ['wording', 'dates'], 'Menu dates', 'subtitle', 'the dates'),
+    field(m, ['wording', 'charity'], 'Food bank line', 'wording', 'the food bank line'),
+    ...(m.wording?.weekly ?? []).map((_, i) => field(m, ['wording', 'weekly', i, 'text'], 'Also at Siena line', 'wording', 'the “Also at Siena” line')),
+    field(m, ['wording', 'footnote'], 'Fine print', 'wording', 'the split checks and gratuity line'),
   ];
+}
+
+// Text past its usual length. It still saves, and can still print if it fits.
+function longChecks(m: ArwMenuData): Problem[] {
+  const out: Problem[] = [];
+  const add = (key: string, target: string, what: string, text: string, max: number, options: string) => {
+    const over = text.length - max;
+    if (over > 0) out.push({
+      key: `long-${key}`, target, serious: true,
+      title: `${what} is ${over} ${over === 1 ? 'letter' : 'letters'} longer than usual.`,
+      body: `Text over ${max} letters often doesn’t fit here. ${options}`,
+    });
+  };
+  const desc = (over: number) => `You can shorten it by about ${over} letters, drop an ingredient or two, or leave it if the preview looks right.`;
+  const one = (it: { name: string; desc: string }, key: string, target: string, what: string) => {
+    add(`${key}-name`, target, `The name of ${what}`, it.name, L.name, 'You can shorten the name, move some words to the description, or leave it if the preview looks right.');
+    add(`${key}-desc`, target, `The description of ${what}`, it.desc, L.desc, desc(it.desc.length - L.desc));
+  };
+  one(m.cocktail, 'cocktail', 'cocktail', 'the featured cocktail');
+  for (const c of COURSES) m.courses[c.key].items.forEach((it, i) =>
+    one(it, it.id, `dish-${it.id}`, it.name.trim() && it.name.length <= L.name ? `“${it.name.trim()}”` : `${c.title} dish ${i + 1}`));
+  return out;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -105,14 +132,6 @@ function CharCount({ value, max }: { value: string; max: number }) {
   const len = value.length;
   const cls = len > max ? 'char-count over' : len > max * 0.85 ? 'char-count warn' : 'char-count';
   return <span className={cls}>{len}/{max}</span>;
-}
-
-function fieldLabel(field: string): string {
-  if (field === 'subtitle') return 'the subtitle';
-  if (field === 'cocktail-name') return 'the cocktail name';
-  if (field === 'cocktail-desc') return 'the cocktail description';
-  if (field === 'cocktail-price') return 'the cocktail price';
-  return `"${field}"`;
 }
 
 // ── Item slot ─────────────────────────────────────────────────────────────
@@ -255,17 +274,26 @@ export default function ArwEditorPage() {
   const [saveMsg, setSaveMsg]       = useState('');
   // Safety net: browser copy, retries, save-on-leave (see use-save-safety.tsx).
   const [loadedJson, setLoadedJson] = useState<string | null>(null);
-  // Page-fit problem shown in the footer — a warning only; saving never waits on it.
-  const [fitMsg, setFitMsg] = useState('');
   const { confirmSaved, banner: recoveryBanner } = useSaveSafety({
     storageKey: 'arw:' + (isFix ? 'fix' : 'draft'), url: apiPath, payload: menu, loadedJson,
     setSaveStatus, setSaveMsg, onRestore: setMenu,
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const classicRef = useRef<HTMLIFrameElement>(null);
+  const leftRef = useRef<HTMLIFrameElement>(null);
+  const fits: Record<ArwStyle, ReturnType<typeof useFitReport>> = { classic: useFitReport(classicRef), 'left-aligned': useFitReport(leftRef) };
+  const now = style ?? 'classic';
+  const other = OTHER_STYLE[now];
+  // Only the style on screen is checked: it's the one that prints.
+  const fitProbs = menu ? fitProblems(fits[now], {
+    fields: checkFields(menu),
+    choice: fits[other]?.fits
+      ? { label: `Switch to ${STYLE_LABEL[other]}`, note: 'This menu fits that style just as it is.', run: () => switchStyle(other) } : undefined,
+  }) : [];
   const check = useMenuCheck({
-    menuName: 'Austin Restaurant Weeks menu', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? printProblems('arw', menu, saveStatus === 'error') : [],
+    menuName: 'Austin Restaurant Weeks menu', menu, setMenu, menuRef, fields: checkFields, fitPending: fits[now] === null,
+    problems: menu ? [...fitProbs, ...longChecks(menu), ...printProblems('arw', menu, saveStatus === 'error')] : [],
     go: (kind) => (kind === 'print' ? doPrint() : handlePublish()),
   });
   const [reports, setReports]       = useState<Record<ArwStyle, ValidateReport | null>>({ classic: null, 'left-aligned': null });
@@ -277,8 +305,8 @@ export default function ArwEditorPage() {
   const [cocktailOn, setCocktailOn] = useState(false);
 
   const iframeRefs: Record<ArwStyle, React.RefObject<HTMLIFrameElement>> = {
-    classic: useRef<HTMLIFrameElement>(null),
-    'left-aligned': useRef<HTMLIFrameElement>(null),
+    classic: classicRef,
+    'left-aligned': leftRef,
   };
   const prevJsonRef    = useRef<string>('');
   // Last non-empty cocktail values, restored when the box is re-checked
@@ -299,13 +327,7 @@ export default function ArwEditorPage() {
 
   const debouncedMenu = useDebounce(menu, 800);
 
-  // Server save — fires once the CURRENTLY OPEN style reports fits:true.
-  // (BUILD-SPEC §4 recommends gating on both styles at once, since either
-  // could get printed — but with the real approved menu content, Left-Aligned
-  // doesn't reliably fit regardless of what's typed, which made saving
-  // impossible in either style. Gating on just the active style unblocks
-  // editing/saving now; switching to a style that doesn't fit still shows
-  // its own overflow warning and blocks Print for that style specifically.)
+  // Server save. Typing always saves; a menu that doesn't fit only blocks printing.
   const saveToServer = useCallback(async (data: ArwMenuData) => {
     const json = JSON.stringify(data);
     if (json === prevJsonRef.current) return;
@@ -336,23 +358,7 @@ export default function ArwEditorPage() {
     }
   }, [apiPath]);
 
-  function maybeSave(nextReports: Record<ArwStyle, ValidateReport | null>, activeStyle: ArwStyle) {
-    const activeReport = nextReports[activeStyle];
-    if (!activeReport) return; // still waiting on the active style's iframe
-    if (activeReport.fits) {
-      setFitMsg('');
-    } else {
-      // fits is false only when there's an actual per-field violation now —
-      // worstField is always set in that case (see ValidateReport note above).
-      setFitMsg(`Content overflows in ${fieldLabel(activeReport.worstField!)} — shorten the text`);
-    }
-  }
-
-  // ── Validation listener — both iframes (visible + hidden) report in, but
-  // only the CURRENTLY OPEN style's report gates Save (see saveToServer note
-  // above). Re-subscribes whenever `style` changes so the closure always has
-  // the current value — a stale `style` here would gate Save against
-  // whichever style was active when the listener was first attached.
+  // Per-field notes, reported by both previews (visible + hidden).
   useEffect(() => {
     function onMessage(e: MessageEvent) {
       if (!e.data || e.data.type !== 'SIENA_ARW_VALIDATE_RESULT') return;
@@ -361,7 +367,6 @@ export default function ArwEditorPage() {
       const report = e.data.report as ValidateReport;
       setReports(prev => {
         const next = { ...prev, [msgStyle]: report };
-        if (style) maybeSave(next, style);
         return next;
       });
     }
@@ -392,6 +397,10 @@ export default function ArwEditorPage() {
       const items = m.courses[courseKey].items.map(it => (it.id === itemId ? updated : it));
       return { ...m, courses: { ...m.courses, [courseKey]: { items } } };
     });
+  }
+
+  function setWording(change: Partial<ArwWording>) {
+    setMenu(m => m && { ...m, wording: { ...m.wording, ...change } });
   }
 
   function handleCocktailChange(updated: ArwCocktail) {
@@ -474,19 +483,17 @@ export default function ArwEditorPage() {
   }
 
   const activeReport = reports[style];
+  const weekly = menu.wording?.weekly ?? ARW_WORDING.weekly;
   const otherStyle = OTHER_STYLE[style];
   const violationFields = new Set((activeReport?.violations ?? []).map(v => v.field));
   const subtitleBad = violationFields.has('subtitle');
   const cocktailNameBad = violationFields.has('cocktail-name');
   const cocktailDescBad = violationFields.has('cocktail-desc');
   const cocktailPriceBad = violationFields.has('cocktail-price');
-  const activeOverflow = activeReport ? !activeReport.fits : false;
-  const otherReport = reports[otherStyle];
-  const otherStyleAlsoOverflows = otherReport ? !otherReport.fits : false;
   const saveStatusClass =
     saveStatus === 'saved'  ? 'save-status saved'  :
     saveStatus === 'saving' ? 'save-status saving' :
-    (saveStatus === 'error' || fitMsg) ? 'save-status error'  : 'save-status';
+    saveStatus === 'error' ? 'save-status error'  : 'save-status';
 
   const needsFix = <span className="dd-chip dd-chip--bad">needs a fix</span>;
 
@@ -494,7 +501,7 @@ export default function ArwEditorPage() {
     <MenuCheckProvider check={check}>
     <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
+      <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
 
       {/* ── Editor pane ──────────────────────────────────────────── */}
       <div className="editor-pane">
@@ -504,17 +511,12 @@ export default function ArwEditorPage() {
           <Link href="/" className="btn-home">🏠 Home</Link>
         </div>
 
-        {activeOverflow && (
-          <div className="overflow-banner">
-            ⚠ {saveMsg || `Menu is too long to fit in ${STYLE_LABEL[style]}`}
-          </div>
-        )}
-
+        <FitBar problems={fitProbs} />
         <div className="draft-banner fix-banner">
           {isFix
             ? <>✏️ You&rsquo;re editing the <strong>active menu</strong> in <strong>{STYLE_LABEL[style]}</strong>. Every change saves right away — there&rsquo;s no draft and no publish step.</>
             : <>✏️ Editing a draft in <strong>{STYLE_LABEL[style]}</strong>. The active menu is unchanged until you publish.</>}
-          {otherStyleAlsoOverflows && !activeOverflow && (
+          {fits[other]?.fits === false && !fitProbs.length && (
             <> Note: <strong>{STYLE_LABEL[otherStyle]}</strong> currently doesn&rsquo;t fit this content — switch to it before printing that style.</>
           )}
         </div>
@@ -522,7 +524,7 @@ export default function ArwEditorPage() {
         <div className="editor-scroll chef-mode big-sections">
 
           <div className="weekend-instructions" style={{ margin: '12px 0 8px' }}>
-            <p>Three fixed courses — 5 Antipasti, 8 Entr&eacute;e, 3 Dolci — plus one featured cocktail. You can edit any dish or clear a slot to remove it, but slots can&rsquo;t be added. The $50 price, dates, and all other page chrome are locked.</p>
+            <p>Three fixed courses — 5 Antipasti, 8 Entr&eacute;e, 3 Dolci — plus one featured cocktail. You can edit any dish or clear a slot to remove it, but slots can&rsquo;t be added.</p>
           </div>
 
           {/* Subtitle */}
@@ -537,6 +539,16 @@ export default function ArwEditorPage() {
                 onChange={e => setMenu(m => m && { ...m, subtitle: e.target.value })}
                 placeholder="Three-Course Prix Fixe Dinner"
               />
+            </div>
+            <div className="dish-field-row" style={{ gap: '10px', marginTop: '10px' }}>
+              <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
+                <label>Dates</label>
+                <input value={menu.wording?.dates ?? ARW_WORDING.dates} onChange={e => setWording({ dates: e.target.value })} placeholder={ARW_WORDING.dates} />
+              </div>
+              <div className="field-group" style={{ width: '90px', flexShrink: 0, marginBottom: 0 }}>
+                <label>Price $</label>
+                <input value={menu.wording?.price ?? ARW_WORDING.price} onChange={e => setWording({ price: filterDigits(e.target.value).slice(0, 3) })} placeholder={ARW_WORDING.price} inputMode="numeric" />
+              </div>
             </div>
             <CheckNotes at="subtitle" />
           </BigSection>
@@ -604,6 +616,31 @@ export default function ArwEditorPage() {
             />
           ))}
 
+          {/* Lines at the bottom of the page */}
+          <BigSection title="Bottom of the Menu" problem="wording">
+            <p className="big-note" style={{ marginTop: 0 }}>Clear a line to take it off the menu.</p>
+            <div className="field-group">
+              <label>Food bank line</label>
+              <input value={menu.wording?.charity ?? ARW_WORDING.charity} onChange={e => setWording({ charity: e.target.value })} />
+            </div>
+            <div className="field-group">
+              <label>Also at Siena</label>
+              {weekly.map((r, i) => (
+                <div key={i} className="dish-field-row" style={{ gap: '10px', marginBottom: '6px' }}>
+                  <input aria-label={`Day ${i + 1}`} style={{ width: '90px', flexShrink: 0 }} value={r.day} placeholder={ARW_WORDING.weekly[i]?.day}
+                    onChange={e => setWording({ weekly: weekly.map((x, j) => (j === i ? { ...x, day: e.target.value } : x)) })} />
+                  <input aria-label={`Special ${i + 1}`} style={{ flex: 1 }} value={r.text} placeholder={ARW_WORDING.weekly[i]?.text}
+                    onChange={e => setWording({ weekly: weekly.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
+                </div>
+              ))}
+            </div>
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <label>Split checks and gratuity</label>
+              <input value={menu.wording?.footnote ?? ARW_WORDING.footnote} onChange={e => setWording({ footnote: e.target.value })} />
+            </div>
+            <CheckNotes at="wording" />
+          </BigSection>
+
           {/* Raw-food note */}
           <BigSection title="Fine Print" problem="footer">
             <RawNoteField value={menu.raw_warning} onChange={v => setMenu(m => m && { ...m, raw_warning: v })} />
@@ -622,7 +659,6 @@ export default function ArwEditorPage() {
             {saveStatus === 'saved'  ? '✓ Saved' :
              saveStatus === 'saving' ? 'Saving…' :
              saveStatus === 'error'  ? `⚠ ${saveMsg}` :
-             fitMsg ? `⚠ ${fitMsg} (your changes are saved)` :
              'Auto-saves'}
           </span>
           <EarlierVersions
@@ -632,8 +668,7 @@ export default function ArwEditorPage() {
           />
           <button
             className="btn-print"
-            disabled={activeOverflow || check.busy}
-            title={activeOverflow ? `${STYLE_LABEL[style]} overflows — shorten text before printing` : undefined}
+            disabled={check.busy}
             onClick={() => check.askOrGo('print')}
           >
             {check.busy ? 'Checking…' : 'Print Menu'}

@@ -63,7 +63,7 @@
       nameEl.classList.add('is-raw');
       nameEl.appendChild(star);
     }
-    node.querySelector('.dish-price').textContent = dish.price;
+    node.querySelector('.dish-price').textContent = String(dish.price || '').trim() === '$' ? '' : dish.price; // no lone "$"
     node.querySelector('.dish-desc').textContent = bindLastWords(dish.desc);
   }
 
@@ -144,6 +144,9 @@
     var page = doc.querySelector('.page');
     if (page && data.weekly.enabled === false) page.classList.add('no-weekly');
     else if (page) page.classList.remove('no-weekly');
+    // Chef chose to leave things off a full page (Dec 2026) - see settle.js.
+    if (page && data.make_room === true) page.setAttribute('data-room', '1');
+    else if (page) page.removeAttribute('data-room');
     setText(doc, 'policy-line', data.policy_line, true);
     renderRawNote(doc, data);
   }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { Problem, PopupRequest } from '@/components/ProblemPopup';
+import { blocksKind, type Problem, type PopupRequest } from '@/components/ProblemPopup';
 import type { MenuNote, NoteActions, SpellSuggestion } from '@/components/MenuNotes';
 import { addToDescription, answer, carryAnswers, dishKey, isAnswered, type Answers, type MenuQuestion } from './menu-notes';
 import { getAt, inParts, setAt, type CheckField } from './menu-fields';
@@ -10,8 +10,8 @@ import { getAt, inParts, setAt, type CheckField } from './menu-fields';
 // Check This Menu, shared by every editor (Dec 2026; Generic was first).
 // ══════════════════════════════════════════════════════════════════════════
 // Also runs the "Is this on purpose?" step before Print / Make Active, since
-// both ask about the same things. Nothing here ever blocks or saves: it only
-// adds notes, and changes words when Chef clicks one.
+// both ask about the same things. It adds notes, and changes words when Chef
+// clicks one. The only thing that blocks is a problem marked `blocks`.
 
 // Which questions Chef already answered, kept in this browser.
 const ANSWERS_KEY = 'siena-menu-check-answers';
@@ -191,6 +191,9 @@ export function useMenuCheck<M>(o: MenuCheckOptions<M>) {
   /** Print / Make Active: ask about anything worth a second look, then go. */
   async function askOrGo(kind: Kind) {
     if (busy || !o.menuRef.current) return;
+    // Doesn't fit / no price: say so right away, before the slower word check.
+    const stop = o.problems.filter((p) => blocksKind(p, kind));
+    if (stop.length) { setPopupReq({ kind, n: Date.now(), items: stop }); return; }
     const started = Date.now();
     let extra: Problem[] = [];
     if (on) {
@@ -200,12 +203,16 @@ export function useMenuCheck<M>(o: MenuCheckOptions<M>) {
       extra = asProblems(found, ok);
     }
     const l = latest.current;
+    const now = l.problems.filter((p) => blocksKind(p, kind));   // Chef kept typing meanwhile
+    if (now.length) { setPopupReq({ kind, n: Date.now(), items: now }); return; }
     const pending = [...l.problems, ...extra].filter((p) => !l.okd.has(kind + ':' + p.key));
     const lateClick = kind === 'print' && Date.now() - started > CLICK_LASTS;
     if (pending.length || lateClick) { setPopupReq({ kind, n: Date.now(), items: pending }); return; }
     l.go(kind);
   }
   function confirmed(kind: Kind, items: Problem[]) {
+    const stop = latest.current.problems.filter((p) => blocksKind(p, kind));
+    if (stop.length) { setPopupReq({ kind, n: Date.now(), items: stop }); return; }
     setOkd((prev) => new Set([...prev, ...items.map((p) => kind + ':' + p.key)]));
     latest.current.go(kind);
   }

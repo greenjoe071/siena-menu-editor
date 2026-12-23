@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
-import ProblemPopup, { type Problem } from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar, type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck, tooLongCheck } from '@/lib/menu-checks';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, useFitReport } from '@/lib/use-fit';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { publishErrorMessage } from '@/lib/publish-error';
 import {
@@ -109,21 +110,6 @@ function useDebounce<T>(value: T, ms: number): T {
     return () => clearTimeout(t);
   }, [value, ms]);
   return debounced;
-}
-
-// Page fit, measured by the preview (monday-preview/route.ts). Never blocks.
-interface FitReport { fits: boolean; worst: string | null }
-function mondayFitProblems(fit: FitReport | null, m: MondayMenuData | null): Problem[] {
-  if (!m || !fit || fit.fits) return [];
-  const course = fit.worst === 'course-1' || fit.worst === 'course-2' ? fit.worst : null;
-  const name = course
-    ? m.sections[course].title.trim() || (course === 'course-1' ? 'Course 1' : 'Course 2')
-    : fit.worst === 'weekly' ? 'Throughout the Week' : '';
-  return [{
-    key: 'fit-page', serious: true, target: course ? `section-${course}` : fit.worst ?? undefined,
-    title: 'The menu is too long for the page.',
-    body: `The bottom will be cut off when it prints. Make something shorter${name ? ` \u2014 ${name} is the biggest part` : ''}.`,
-  }];
 }
 
 // "Is this on purpose?" items (Oct 2026). A field past its letter limit is
@@ -617,14 +603,18 @@ export default function MondayEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
-  const [fit, setFit] = useState<FitReport | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fit = useFitReport(iframeRef);
+  const fitProbs = menu ? fitProblems(fit, {
+    fields: checkFields(menu),
+    onLeaveOff: () => setMenu(m => m && { ...m, weekly: { ...m.weekly, enabled: false } }),
+  }) : [];
   const check = useMenuCheck({
     menuName: 'Monday specials', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? [...mondayFitProblems(fit, menu), ...mondayChecks(menu)] : [],
+    problems: menu ? [...fitProbs, ...mondayChecks(menu)] : [], fitPending: fit === null,
     go: kind => (kind === 'print' ? doPrint() : doPublish()),
   });
   const [previewUrl, setPreviewUrl] = useState(`/monday-preview?src=${isFix ? 'current' : 'draft'}`);
-  const iframeRef   = useRef<HTMLIFrameElement>(null);
   const prevJsonRef = useRef<string>('');
 
   // Load initial data
@@ -638,15 +628,6 @@ export default function MondayEditorPage() {
       .catch(() => setSaveStatus('error'));
   }, [apiPath]);
 
-  // Page-fit reports from the live preview
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (e.source !== iframeRef.current?.contentWindow || e.data?.type !== 'SIENA_MONDAY_FIT') return;
-      setFit(e.data.report as FitReport);
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
 
   // Debounced save + live preview update
   const debouncedMenu = useDebounce(menu, 800);
@@ -800,7 +781,7 @@ export default function MondayEditorPage() {
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={mondayFitProblems(fit, menu)} request={check.popupReq} onConfirm={check.confirmed} />
+      <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
 
         {/* ── Editor pane ──────────────────────────────────────────── */}
         <div className="editor-pane">
@@ -815,6 +796,7 @@ export default function MondayEditorPage() {
               ✏️ You&rsquo;re editing the <strong>active menu</strong>. Every change saves right away — there&rsquo;s no draft and no publish step.
             </div>
           )}
+          <FitBar problems={fitProbs} />
           <div className="editor-scroll chef-mode big-sections">
 
             {/* Hero */}

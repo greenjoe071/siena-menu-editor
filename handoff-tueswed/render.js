@@ -86,8 +86,9 @@
   function renderSpecial(doc, s) {
     if (!s) return;
     if (isFilled(s.label)) setText(doc, 'special-label', s.label);
-    if (isFilled(s.title)) setText(doc, 'special-title', s.title);
-    if (isFilled(s.price)) setText(doc, 'special-price', s.price);
+    // Blank = blank: the template's sample dish and price must never print.
+    setText(doc, 'special-title', isFilled(s.title) ? s.title : '');
+    setText(doc, 'special-price', isFilled(s.price) ? s.price : '');
     if (isFilled(s.desc)) setText(doc, 'special-desc', s.desc);
     else removeSlot(doc, 'special-desc');
     addStar(doc, 'special-title', s);
@@ -123,7 +124,7 @@
   function render(doc, data) {
     if (!data) return;
     renderSpecial(doc, data.special);
-    if (isFilled(data.price)) setText(doc, 'price', data.price);
+    setText(doc, 'price', isFilled(data.price) ? data.price : '');
     if (Array.isArray(data.courses)) data.courses.forEach((c) => renderCourse(doc, c));
     renderAddon(doc, data.addon);
     if (Array.isArray(data.weekly)) {

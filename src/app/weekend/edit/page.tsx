@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
-import ProblemPopup, { type Problem } from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar, type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck, tooLongCheck } from '@/lib/menu-checks';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, listOf, useFitReport } from '@/lib/use-fit';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { publishErrorMessage } from '@/lib/publish-error';
 import {
@@ -58,6 +59,7 @@ interface WeekendMenuData {
     enabled?: boolean;   // false = section off (missing = on)
     rows: WeeklyRow[];
   };
+  make_room?: boolean;    // Chef chose to leave things off a full page
   policy_line: string;
   raw_warning?: string;   // blank/missing = the standard wording
 }
@@ -121,9 +123,9 @@ function useDebounce<T>(value: T, ms: number): T {
 
 // Hard-capped fields only — descriptions are excluded because they are
 // governed by the auto-fit ladder (settle.js), not a hard character cap.
-// "Is this on purpose?" items (Oct 2026). Weekend has no page-fit pop-up (it
-// tightens its own spacing), so a field past its letter limit is the red
-// "won't fit" item — e.g. the 30-letter dish name of Oct 22. Nothing blocks.
+// "Is this on purpose?" items (Oct 2026). A field past its letter limit is a
+// red item, e.g. the 30-letter dish name of Oct 22. (A page that doesn't fit
+// is separate: use-fit.ts.)
 const priceOf = (p: string | undefined) => ((p ?? '').trim() === '$' ? '' : (p ?? ''));   // a new dish starts as "$"
 function weekendChecks(m: WeekendMenuData): Problem[] {
   const out: Problem[] = [];
@@ -216,7 +218,7 @@ function menuHasHardLimitViolation(m: WeekendMenuData): boolean {
 }
 
 function blankDish(): WeekendDish {
-  return { id: newDishId(), name: '', desc: '', price: '$' };
+  return { id: newDishId(), name: '', desc: '', price: '' };
 }
 
 // ── CharCount ─────────────────────────────────────────────────────────────
@@ -241,7 +243,7 @@ function PriceInput({ value, onChange, placeholder = '0.00' }: {
         type="text"
         inputMode="decimal"
         value={stripDollar(value)}
-        onChange={e => onChange('$' + filterPrice(e.target.value))}
+        onChange={e => { const p = filterPrice(e.target.value); onChange(p ? '$' + p : ''); }}
         placeholder={placeholder}
       />
     </div>
@@ -571,13 +573,18 @@ export default function WeekendEditorPage() {
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fit = useFitReport(iframeRef);
+  const fitProbs = menu ? fitProblems(fit, {
+    fields: checkFields(menu),
+    onLeaveOff: () => setMenu(m => m && { ...m, make_room: true }),
+  }) : [];
   const check = useMenuCheck({
     menuName: M.heading, menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? weekendChecks(menu) : [],
+    problems: menu ? [...fitProbs, ...weekendChecks(menu)] : [], fitPending: fit === null,
     go: kind => (kind === 'print' ? doPrint() : doPublish()),
   });
   const [previewUrl, setPreviewUrl] = useState(`/${id}-preview?src=${isFix ? 'current' : 'draft'}`);
-  const iframeRef    = useRef<HTMLIFrameElement>(null);
   const prevJsonRef  = useRef<string>('');
 
   useEffect(() => {
@@ -758,7 +765,7 @@ export default function WeekendEditorPage() {
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
+      <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
 
         {/* ── Editor pane ──────────────────────────────────────────── */}
         <div className="editor-pane">
@@ -774,6 +781,13 @@ export default function WeekendEditorPage() {
         {isFix && (
             <div className="draft-banner fix-banner">
               ✏️ You&rsquo;re editing the <strong>active menu</strong>. Every change saves right away — there&rsquo;s no draft and no publish step.
+            </div>
+          )}
+          <FitBar problems={fitProbs} />
+          {menu.make_room && !!fit?.off?.length && (
+            <div className="room-bar">
+              ✓ Every dish fits. To make room, this menu leaves off {listOf(fit.off)}.
+              <button onClick={() => setMenu(m => m && { ...m, make_room: undefined })}>Put {fit.off.length > 1 ? 'them' : 'it'} back</button>
             </div>
           )}
           <div className="editor-scroll chef-mode big-sections">

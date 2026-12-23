@@ -52,7 +52,7 @@ ${renderSrc}
   html = html.replace('</body>', printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
-  html = withPrintGuard(html, request.url, printWarnings('dinner', data));
+  html = withPrintGuard(html, request.url, printWarnings('dinner', data), { menu: 'dinner', data, home: '/dinner' });
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField, RAW_WARNING_MAX, moveItem } from '@/components/BigSection';
-import ProblemPopup, { type Problem } from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar, type Problem } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, tooLongCheck } from '@/lib/menu-checks';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, useFitReport } from '@/lib/use-fit';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { TUESWED_CHAR_LIMITS as L, TUESWED_DEFAULT_WEEKLY } from '@/lib/tueswed-schema';
@@ -134,7 +135,8 @@ function PriceInput({ value, onChange, placeholder = '45', prefix = '$' }: {
   );
 }
 
-// ── Problem pop-up (Oct 2026): fit + "Is this on purpose?" — never blocks ──
+// ── Problem pop-up (Oct 2026): label + "Is this on purpose?". Whether the page
+// fits is separate (use-fit.ts). A missing price blocks (Joe, Dec 2026).
 const SECTION_TARGET: Record<string, string> = {
   special: 'special', header: 'price', 'course-1': 'course-1', 'course-2': 'course-2', 'course-3': 'course-3',
   addon: 'addon', 'week-1': 'weekly', 'week-2': 'weekly', 'week-3': 'weekly', 'week-4': 'weekly', weekly: 'weekly',
@@ -147,13 +149,6 @@ function tueswedFitProblems(fit: FitReport | null): Problem[] {
     key: 'fit-label', target: 'special', title: 'The \u201cTuesdays Only\u201d label is too wide.',
     body: 'It has to fit in the gap on the box border. Make it shorter.',
   });
-  if (probs.some((p) => p.code === 'page-overflow') || !probs.length) {
-    const ws = fit.worstSection ?? '';
-    out.push({
-      key: 'fit-page', target: SECTION_TARGET[ws], title: 'The menu is too long for the page.',
-      body: `Make something shorter${ws && SECTION_NAMES[ws] ? ` \u2014 ${SECTION_NAMES[ws]} is the biggest part` : ''}.`,
-    });
-  }
   return out;
 }
 function tueswedChecks(m: TuewedMenuData): Problem[] {
@@ -162,18 +157,16 @@ function tueswedChecks(m: TuewedMenuData): Problem[] {
   const names: { name: string; target?: string }[] = [];
   if (m.special) {
     const sp = m.special;
-    if (!has(sp.title)) out.push({ key: 'special-noname', target: 'special', serious: true,
-      title: 'The Tuesdays Only box has no dish name.', body: 'The sample dish (Costata di Maiale) would print instead.' });
-    else {
-      if (!has(sp.price)) out.push({ key: 'special-noprice', target: 'special',
-        title: `The Tuesdays Only dish \u201c${sp.title.trim()}\u201d has no price.`, body: 'It will print without one.' });
-      names.push({ name: sp.title, target: 'special' });
-    }
+    if (!has(sp.title)) out.push({ key: 'special-noname', target: 'special', serious: true, blocks: 'all',
+      title: 'The Tuesdays Only box has no dish name.', body: 'Add the dish first. The box always prints on this menu.' });
+    else names.push({ name: sp.title, target: 'special' });
+    if (!has(sp.price)) out.push({ key: 'special-noprice', target: 'special', serious: true, blocks: 'all',
+      title: 'The Tuesdays Only dish has no price.', body: 'Add the price first.' });
     if (!has(sp.label)) out.push({ key: 'special-nolabel', target: 'special',
-      title: 'The Tuesdays Only box has no label.', body: 'The words on the box border will be blank.' });
+      title: 'The Tuesdays Only box has no label.', body: 'It will say \u201cTuesdays Only\u201d.' });
   }
-  if (!has(m.price)) out.push({ key: 'no-price', target: 'price',
-    title: 'There\u2019s no price for the three-course menu.', body: 'No price will print next to the title.' });
+  if (!has(m.price)) out.push({ key: 'no-price', target: 'price', serious: true, blocks: 'all',
+    title: 'There\u2019s no price for the three-course menu.', body: 'Add the price first.' });
   m.courses.forEach((c, i) => {
     const n = ROMAN[i];
     if (!has(c.title) && !has(c.desc)) out.push({ key: `${c.id}-empty`, target: c.id, serious: true,
@@ -371,6 +364,14 @@ export default function TuewedEditorPage() {
   const [previewUrl, setPreviewUrl]     = useState(`/tueswed-preview?src=${src}${pkg}`);
   const [fit, setFit]                   = useState<FitReport | null>(null);
   const iframeRef    = useRef<HTMLIFrameElement>(null);
+  const pageFit      = useFitReport(iframeRef);
+  const fitProbs     = [
+    ...(menu ? fitProblems(pageFit, {
+      fields: checkFields(menu),
+      onLeaveOff: menu.weekly ? () => setMenu(m => m && { ...m, weekly_enabled: false }) : undefined,
+    }) : []),
+    ...tueswedFitProblems(fit),
+  ];
   const prevJsonRef  = useRef<string>('');
 
   useEffect(() => {
@@ -390,7 +391,7 @@ export default function TuewedEditorPage() {
   const debouncedMenu = useDebounce(menu, 800);
 
   // Server save. Joe, Oct 2026: typing ALWAYS saves — a menu that doesn't
-  // fit the page only blocks "Make This the Active Menu".
+  // fit the page only blocks printing.
   const saveToServer = useCallback(async (data: TuewedMenuData) => {
     const json = JSON.stringify(data);
     if (json === prevJsonRef.current) return;
@@ -527,7 +528,7 @@ export default function TuewedEditorPage() {
 
   const check = useMenuCheck({
     menuName: 'Tuesday and Wednesday specials', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? [...tueswedFitProblems(fit).map((p) => ({ ...p, serious: true })), ...tueswedChecks(menu)] : [],
+    problems: menu ? [...fitProbs.map((p) => ({ ...p, serious: true })), ...tueswedChecks(menu)] : [],
     fitPending: fit === null,
     go: kind => (kind === 'print' ? doPrint() : doPublish()),
   });
@@ -566,7 +567,7 @@ export default function TuewedEditorPage() {
             <Link href="/" className="btn-home">🏠 Home</Link>
         </div>
 
-        <ProblemPopup problems={tueswedFitProblems(fit)} request={check.popupReq} onConfirm={check.confirmed} />
+        <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
 
           {isFix && (
             <div className="draft-banner fix-banner">
@@ -574,6 +575,7 @@ export default function TuewedEditorPage() {
               {!isV3 && <> This menu is in the <strong>older design</strong>; it switches to the new one the next time a new menu is made active.</>}
             </div>
           )}
+        <FitBar problems={fitProbs} />
         <div className="editor-scroll chef-mode big-sections">
 
           {/* Tuesdays Only (v3) */}

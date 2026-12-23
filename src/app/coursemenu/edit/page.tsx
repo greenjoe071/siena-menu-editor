@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection, DishActs, RawNoteField, moveItem } from '@/components/BigSection';
-import ProblemPopup, { ProblemNote, type Problem } from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar, ProblemNote, type Problem } from '@/components/ProblemPopup';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, useFitReport } from '@/lib/use-fit';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 
 // Generic 2–4 course menu editor (handoff-coursemenu). Same flow as Tue–Wed:
@@ -136,10 +137,6 @@ function plainProblems(issues: ValidateIssue[]): Problem[] {
         return { key: i.code, target: 'description', title: 'The line under the menu name is too long.', body: 'It has to fit on one line. Make it shorter.' };
       case 'course-count':
         return { key: i.code, title: 'A menu needs 2 to 4 courses.', body: 'Pick 2, 3, or 4 at the top.' };
-      case 'page-overflow':
-        return course
-          ? { key: i.code, target: i.section!, title: 'The menu is too long for the page.', body: `Shorten the descriptions in Course ${ROMAN[+course[1] - 1]}.` }
-          : { key: i.code, target: i.section ?? undefined, title: 'The menu is too long for the page.', body: 'Make a description shorter.' };
       default:
         return { key: i.code, target: i.section ?? undefined, title: 'Something doesn’t fit on the menu.', body: i.message };
     }
@@ -278,6 +275,7 @@ export default function CourseMenuEditorPage() {
   const [addonOpen, setAddonOpen]   = useState(false);
   const [everPublished, setEverPublished] = useState(true);
   const iframeRef      = useRef<HTMLIFrameElement>(null);
+  const pageFit        = useFitReport(iframeRef);
   const prevJsonRef    = useRef<string>('');
 
   useEffect(() => {
@@ -335,7 +333,7 @@ export default function CourseMenuEditorPage() {
       if (e.source !== iframeRef.current?.contentWindow) return;
       const r = e.data.report as ValidateReport;
       setReport(r);
-      setFitMsg(r.fits ? '' : 'Doesn’t fit the page yet — fix the highlighted problem before printing');
+      setFitMsg(r.fits || (r.issues ?? []).every(i => i.code === 'page-overflow') ? '' : 'Something is too long — see the highlighted spot');
     }
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -445,11 +443,13 @@ export default function CourseMenuEditorPage() {
 
   const issues = report && !report.fits ? report.issues ?? [] : [];
   const flagged = new Set(issues.map(i => i.section));
-  const problems = plainProblems(issues);
+  // Whether the page fits is measured separately (use-fit.ts).
+  const problems = plainProblems(issues.filter(i => i.code !== 'page-overflow'));
+  const fitProbs = [...(menu ? fitProblems(pageFit, { fields: checkFields(menu) }) : []), ...problems];
   const problemFor = (target: string) => problems.find(p => p.target === target);
   const check = useMenuCheck({
     menuName: 'Generic course menu', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? [...problems.map(p => ({ ...p, key: 'fit-' + p.key, serious: true })), ...menuChecks(menu)] : [],
+    problems: menu ? [...fitProbs.map(p => ({ ...p, key: p.key === 'fit-page' ? p.key : 'fit-' + p.key, serious: true })), ...menuChecks(menu)] : [],
     go: kind => (kind === 'print' ? doPrint() : doPublish()),
   });
 
@@ -493,7 +493,7 @@ export default function CourseMenuEditorPage() {
           <Link href="/" className="btn-home">🏠 Home</Link>
         </div>
 
-        <ProblemPopup problems={problems} request={check.popupReq} onConfirm={check.confirmed} />
+        <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
 
         {isFix && (
           <div className="draft-banner fix-banner">
@@ -501,6 +501,7 @@ export default function CourseMenuEditorPage() {
           </div>
         )}
 
+        <FitBar problems={fitProbs} />
         <div className="editor-scroll chef-mode big-sections">
 
           <p className="big-note" style={{ margin: '0 2px 12px', fontSize: '14px' }}>

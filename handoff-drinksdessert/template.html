@@ -271,7 +271,9 @@ body.spritz-design-b .spritz-body-b { display: flex; flex-direction: column; }
 .item-list { display: flex; flex-direction: column; }
 
 /* ── Cocktails — name/price row + wrapping description + optional note ── */
-.item-list[data-list-id="cocktails"] .item { margin-bottom: 15px; }
+/* --t (0 to 1) is set by validate.js, only as much as a full card needs. */
+.item-list[data-list-id="cocktails"] .item { margin-bottom: calc(15px - 7px * var(--t, 0)); }
+.item-list[data-list-id="cocktails"] .item:last-child { margin-bottom: 0; }
 .item-list[data-list-id="cocktails"] .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .cocktail-name { font-family: 'Playfair Display', serif; font-style: italic; font-weight: 700; font-size: 15.75pt; color: #3a1a06; line-height: 1.15; }
 .cocktail-price { font-family: 'Playfair Display', serif; font-style: italic; font-weight: 600; font-size: 13.5pt; color: #3a1a06; line-height: 1.15; white-space: nowrap; }
@@ -286,7 +288,7 @@ body.spritz-design-b .spritz-body-b { display: flex; flex-direction: column; }
    Never shrunk by .shrink-1pt (and Cocktails never shrinks anyway, §1d).
    "$10" deliberately prints WITH a "$" — second exception to the no-$
    rule, alongside the Spritz price. */
-.cocktails-promo { display: flex; align-items: center; gap: 14px; margin: 0 0 22px; flex-shrink: 0; }
+.cocktails-promo { display: flex; align-items: center; gap: 14px; margin: 0 0 calc(22px - 8px * var(--t, 0)); flex-shrink: 0; }
 .cocktails-promo-box { flex: 1; border-top: 3px double #3a1a06; border-bottom: 3px double #3a1a06; padding: 8px 0; text-align: center; }
 .cocktails-promo-kicker { font-family: 'Montserrat', sans-serif; font-size: 8.25pt; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #3a1a06; }
 .cocktails-promo-line { font-family: 'Playfair Display', serif; font-style: italic; font-size: 12.75pt; color: #3a1a06; line-height: 1.25; margin-top: 3px; }

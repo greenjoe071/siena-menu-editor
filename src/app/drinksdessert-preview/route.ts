@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/drinksdessert-menu-store';
 import { renderDrinksDessertMenu } from '@/lib/render-drinksdessert-server';
+import { withFitCheck } from '@/lib/fit-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,8 @@ document.fonts.ready.then(function () { _dd_runValidate(); });
   // Use a function replacer so `$` sequences in the injected JS (e.g. render.js's
   // "'$' + it.price") are inserted literally, not treated as replacement patterns.
   html = html.replace('</body>', () => liveScript + '\n</body>');
+
+  html = withFitCheck(html, data);
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

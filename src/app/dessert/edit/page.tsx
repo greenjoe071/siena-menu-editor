@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
 import { BigSection } from '@/components/BigSection';
-import ProblemPopup from '@/components/ProblemPopup';
+import ProblemPopup, { FitBar } from '@/components/ProblemPopup';
 import { CheckBar, CheckNotes, MenuCheckProvider } from '@/components/MenuCheck';
 import { useMenuCheck } from '@/lib/use-menu-check';
+import { fitProblems, useFitReport } from '@/lib/use-fit';
+import type { FitReport } from '@/lib/fit-page';
 import { dish, field, type CheckField } from '@/lib/menu-fields';
 import { printProblems } from '@/lib/print-warnings';
 import {
@@ -39,10 +41,6 @@ interface DessertMenuData {
   dolci: DolciItem[];
   dopaCena: Record<DopaKey, DopaCenaItem[]>;
 }
-
-// validate.js report shape — one entry per page ("dolci" / "dopacena")
-interface PageReport { id: string; fits: boolean; shrunk: boolean; overflowPx: number; worstList: string | null; }
-interface ValidateReport { fits: boolean; pages: PageReport[]; error?: string; }
 
 // ── Static config ─────────────────────────────────────────────────────────
 
@@ -302,17 +300,14 @@ function DopaCenaEditableList({
 // ── Collapsible card panel ────────────────────────────────────────────────
 
 function CardPanel({
-  title, pageId, report, children,
+  title, pageId, fit, children,
 }: {
-  title: string; pageId: string; report: ValidateReport | null; children: React.ReactNode;
+  title: string; pageId: string; fit: FitReport | null; children: React.ReactNode;
 }) {
-  const pr = report?.pages.find(p => p.id === pageId);
-  let status: React.ReactNode = null;
-  if (pr) {
-    if (!pr.fits) status = <span className="dd-chip dd-chip--bad">⚠ too long</span>;
-    else if (pr.shrunk) status = <span className="dd-chip dd-chip--warn">✓ fits (reduced type)</span>;
-    else status = <span className="dd-chip dd-chip--ok">✓ fits</span>;
-  }
+  const status = !fit ? null
+    : fit.pages.includes(pageId) ? <span className="dd-chip dd-chip--bad">⚠ too long</span>
+    : fit.small?.includes(pageId) ? <span className="dd-chip dd-chip--warn">✓ fits (reduced type)</span>
+    : <span className="dd-chip dd-chip--ok">✓ fits</span>;
   return <BigSection title={title} status={status}>{children}</BigSection>;
 }
 
@@ -330,22 +325,21 @@ export default function DessertEditorPage() {
   const [saveMsg, setSaveMsg] = useState('');
   // Safety net: browser copy, retries, save-on-leave (see use-save-safety.tsx).
   const [loadedJson, setLoadedJson] = useState<string | null>(null);
-  // Page-fit problem shown in the footer — a warning only; saving never waits on it.
-  const [fitMsg, setFitMsg] = useState('');
   const { confirmSaved, banner: recoveryBanner } = useSaveSafety({
     storageKey: 'dessert:fix', url: apiPath, payload: menu, loadedJson,
     setSaveStatus, setSaveMsg, onRestore: setMenu,
   });
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fit = useFitReport(iframeRef);
+  const fitProbs = menu ? fitProblems(fit, { fields: checkFields(menu), lists: LIST_LABELS, cards: CARD_LABELS }) : [];
   const check = useMenuCheck({
-    menuName: 'Dessert menu', menu, setMenu, menuRef, fields: checkFields,
-    problems: menu ? printProblems('dessert', menu, saveStatus === 'error') : [],
+    menuName: 'Dessert menu', menu, setMenu, menuRef, fields: checkFields, fitPending: fit === null,
+    problems: menu ? [...fitProbs, ...printProblems('dessert', menu, saveStatus === 'error')] : [],
     go: () => handlePrint(),
   });
-  const [report, setReport] = useState<ValidateReport | null>(null);
   const [previewUrl, setPreviewUrl] = useState('/dessert-preview?src=current');
-  const iframeRef = useRef<HTMLIFrameElement>(null);
   const prevJsonRef = useRef<string>('');
 
   useEffect(() => {
@@ -375,28 +369,6 @@ export default function DessertEditorPage() {
       setTimeout(() => setSaveStatus('idle'), 3000);
     } catch { setSaveStatus('error'); setSaveMsg('Network error'); }
   }, [apiPath]);
-
-  // Validation result → status chips + gate the pending save.
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (!e.data || e.data.type !== 'SIENA_DESSERT_VALIDATE_RESULT') return;
-      if (e.source !== iframeRef.current?.contentWindow) return;
-      const rep = e.data.report as ValidateReport;
-      setReport(rep);
-      if (rep.fits) {
-        setFitMsg('');
-      } else {
-        const bad = rep.pages.find(p => !p.fits);
-        const card = bad ? (CARD_LABELS[bad.id] ?? bad.id) : 'A card';
-        const worst = bad?.worstList ? LIST_LABELS[bad.worstList] ?? bad.worstList : null;
-        setFitMsg(worst
-          ? `${card} is too long — ${worst} is the largest section. Remove an item there, or shorten/remove a description.`
-          : `${card} is too long — remove an item or shorten a description.`);
-      }
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [saveToServer]);
 
   // Debounced edits → push to preview iframe for render + validate.
   useEffect(() => {
@@ -451,16 +423,15 @@ export default function DessertEditorPage() {
   const saveStatusClass =
     saveStatus === 'saved' ? 'save-status saved' :
     saveStatus === 'saving' ? 'save-status saving' :
-    (saveStatus === 'error' || fitMsg) ? 'save-status error' : 'save-status';
+    saveStatus === 'error' ? 'save-status error' : 'save-status';
 
-  const anyOverflow = report ? !report.fits : false;
 
   return (
     <MenuCheckProvider check={check}>
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={[]} request={check.popupReq} onConfirm={check.confirmed} />
+      <ProblemPopup problems={fitProbs} request={check.popupReq} onConfirm={check.confirmed} />
         {/* ── Editor pane ─────────────────────────────────────────── */}
         <div className="editor-pane">
           <div className="editor-header">
@@ -470,9 +441,10 @@ export default function DessertEditorPage() {
           </div>
 
           <div className="draft-banner fix-banner">
-            ✏️ Every change you make here saves right away — every card must still fit before you can print.
+            ✏️ Every change you make here saves right away. If a card gets too long to print, you&rsquo;ll see exactly what to change.
           </div>
 
+          <FitBar problems={fitProbs} />
           <div className="editor-scroll chef-mode big-sections">
             <div className="weekend-instructions" style={{ margin: '12px 0 8px' }}>
               <p>One sheet, cut into two different cards — <strong>Dolci</strong> (left) and <strong>Siena Dopa Cena</strong> (right). Add or remove items freely — a card will tell you if it runs out of room.</p>
@@ -480,14 +452,14 @@ export default function DessertEditorPage() {
 
             <div className="page-group">
               <div className="page-group-label">Left card</div>
-              <CardPanel title="Dolci" pageId="dolci" report={report}>
+              <CardPanel title="Dolci" pageId="dolci" fit={fit}>
                 <DolciEditableList items={menu.dolci} onItemsChange={setDolci} />
               </CardPanel>
             </div>
 
             <div className="page-group">
               <div className="page-group-label">Right card</div>
-              <CardPanel title="Siena Dopa Cena" pageId="dopacena" report={report}>
+              <CardPanel title="Siena Dopa Cena" pageId="dopacena" fit={fit}>
                 {DOPA_SUBS.map(sub => (
                   <div key={sub.key} className="dd-subsection">
                     <div className="dd-subsection-title">{sub.title}</div>
@@ -505,14 +477,14 @@ export default function DessertEditorPage() {
           <CheckBar />
           <div className="editor-footer">
             <span className={saveStatusClass} style={{ flex: 1 }}>
-              {saveStatus === 'error' ? `⚠ ${saveMsg}` : fitMsg ? `⚠ ${fitMsg} (your changes are saved)` : (saveMsg || 'Auto-saves')}
+              {saveStatus === 'error' ? `⚠ ${saveMsg}` : (saveMsg || 'Auto-saves')}
             </span>
             <EarlierVersions
               apiPath={apiPath} previewBase="/dessert-preview" isFix={true}
               getEditorMenu={() => menuRef.current}
               beforeReload={() => confirmSaved(JSON.stringify(menuRef.current))}
             />
-            <button className="btn-print" disabled={anyOverflow || check.busy} title={anyOverflow ? 'Fix overflow first' : undefined} onClick={() => check.askOrGo('print')}>{check.busy ? 'Checking…' : 'Print'}</button>
+            <button className="btn-print" disabled={check.busy} onClick={() => check.askOrGo('print')}>{check.busy ? 'Checking…' : 'Print'}</button>
           </div>
         </div>
 

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/menu-store';
 import { renderMenu } from '@/lib/render-server';
+import { withFitCheck } from '@/lib/fit-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +58,8 @@ ${validateSrc}
 </script>`;
 
   html = html.replace('</body>', () => liveScript + '\n</body>');
+
+  html = withFitCheck(html, data);
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

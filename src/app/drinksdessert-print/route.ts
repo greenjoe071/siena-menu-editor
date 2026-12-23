@@ -181,7 +181,7 @@ ${validateSrc}
   html = html.replace('</body>', () => printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
-  html = withPrintGuard(html, request.url, printWarnings('drinksdessert', data));
+  html = withPrintGuard(html, request.url, printWarnings('drinksdessert', data), { menu: 'drinksdessert', data, home: '/drinksdessert' });
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

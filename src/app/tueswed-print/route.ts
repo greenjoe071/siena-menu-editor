@@ -53,7 +53,7 @@ ${FILL_PAGE_JS}
   html = html.replace('</body>', () => printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
-  html = withPrintGuard(html, request.url, printWarnings('tueswed', data));
+  html = withPrintGuard(html, request.url, printWarnings('tueswed', data), { menu: 'tueswed', data, home: '/tueswed' });
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

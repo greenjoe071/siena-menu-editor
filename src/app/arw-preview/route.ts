@@ -80,7 +80,7 @@ document.fonts.ready.then(function () {
   html = html.replace('</body>', () => liveScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
-  html = withPrintGuard(html, request.url, printWarnings('arw', data));
+  html = withPrintGuard(html, request.url, printWarnings('arw', data), { menu: 'arw', data, home: '/arw', query: `?style=${style}` });
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

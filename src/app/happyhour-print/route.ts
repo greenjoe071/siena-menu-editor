@@ -45,10 +45,10 @@ ${renderSrc}
 })();
 </script>`;
 
-  html = html.replace('</body>', printScript + '\n</body>');
+  html = html.replace('</body>', () => printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
-  html = withPrintGuard(html, request.url, printWarnings('happyhour', data));
+  html = withPrintGuard(html, request.url, printWarnings('happyhour', data), { menu: 'happyhour', data, home: '/happyhour' });
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

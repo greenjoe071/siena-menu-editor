@@ -148,7 +148,9 @@ export const happyhourDP = createDraftPublish<HappyhourMenuData>({
   draftKey:        'happyhour-menu-draft',
   metaKey:         'happyhour-menu-meta',
   publishedPrefix: 'happyhour-published-',
-  schema:          HappyhourMenuSchema,
+  // Blank fields may go active and stay readable in Past Menus (Dec 2026);
+  // the editor's pop-up asks about them first.
+  schema:          SaveHappyhourMenuSchema,
   draftSchema: SaveHappyhourMenuSchema,
   readCurrent:     readHappyhourMenu,
 });
