@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/arw-menu-store';
 import { renderArwMenu, isArwStyle } from '@/lib/render-arw-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
 var _tpl = ${safeTemplate};
 ${renderSrc}
 ${validateSrc}
+${FILL_PAGE_JS}
 (function () {
   var raw = localStorage.getItem('siena-arw-print-data');
   if (raw) {
@@ -44,9 +46,15 @@ ${validateSrc}
     localStorage.removeItem('siena-arw-print-data');
   }
   var V = window.SienaARWValidate || SienaARWValidate;
+  // The menu was just swapped in, so lay it out once: that starts the font
+  // downloads fonts.ready then waits for. Measuring any earlier uses stand-in
+  // fonts and tightens Left-Aligned too much. fill() starts over each time, so
+  // running it again right before printing is safe.
+  document.body.getBoundingClientRect();
   document.fonts.ready.then(function () {
     V.waitForLayout(document).then(function () {
-      setTimeout(function () { window.print(); }, 200);
+      SienaFillPage.fill();
+      setTimeout(function () { SienaFillPage.fill(); window.print(); }, 200);
     });
   });
 })();

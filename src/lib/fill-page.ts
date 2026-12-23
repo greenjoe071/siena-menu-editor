@@ -14,8 +14,8 @@
 export const FILL_PAGE_JS = `
 var SienaFillPage = (function () {
   var SHEET = 1056, ROOM = 36, STEP = 0.05;
-  // Tue-Wed (--squeeze: 1): when the text runs long, tighten the spacing just
-  // enough (--s, 0 to 1) that the title keeps clear of the Tuesdays Only box.
+  // Tue-Wed and Left-Aligned Restaurant Weeks (--squeeze: 1): when the text runs
+  // long, tighten the spacing just enough (--s, 0 to 1) to fit the sheet.
   function squeeze(p) {
     if (getComputedStyle(p).getPropertyValue('--squeeze').trim() !== '1') return null;
     for (var s = 0; s <= 1.001; s += STEP) {
@@ -32,6 +32,7 @@ var SienaFillPage = (function () {
   function fill() {
     var p = document.querySelector('.page');
     if (!p) return null;
+    p.style.flexShrink = '0'; // a window narrower than the sheet must not squash it while we measure
     p.style.removeProperty('--g'); p.style.removeProperty('--d'); p.style.removeProperty('--s');
     if (!p.classList.contains('no-weekly')) return squeeze(p);
     // Already squeezing to fit (Weekend's v-* steps)? Then there is nothing to fill.

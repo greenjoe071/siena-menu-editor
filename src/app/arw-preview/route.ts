@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/arw-menu-store';
 import { renderArwMenu, isArwStyle } from '@/lib/render-arw-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
   const liveScript = `<script>
 ${renderSrc}
 ${validateSrc}
+${FILL_PAGE_JS}
 var _arw_R = window.SienaARWRender;
 var _arw_V = window.SienaARWValidate;
 var _arw_style = ${JSON.stringify(style)};
@@ -50,13 +52,14 @@ window.addEventListener('message', function (e) {
   if (e.data && e.data.type === 'SIENA_ARW_UPDATE') {
     try {
       _arw_R.render(document, e.data.payload);
+      SienaFillPage.fill();
       clearTimeout(_arw_timer);
       _arw_timer = setTimeout(_arw_runValidate, 120);
     } catch (err) { console.warn('ARW render error', err); }
   }
 });
 document.fonts.ready.then(function () {
-  try { _arw_R.render(document, _arw_initialData); } catch (err) { console.warn('ARW initial render error', err); }
+  try { _arw_R.render(document, _arw_initialData); SienaFillPage.fill(); } catch (err) { console.warn('ARW initial render error', err); }
   _arw_runValidate();
 });
 </script>`;
