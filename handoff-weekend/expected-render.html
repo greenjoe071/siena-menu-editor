@@ -184,6 +184,13 @@ body {
 }
 .footnote strong { color: #7a1712; font-weight: 700; }
 
+/* ── Raw / undercooked: * after the dish name + one note under the policy line
+   (render.js adds both, only when a dish is marked). ── */
+.dish-name.is-raw { position: relative; }
+.raw-star { position: absolute; left: 100%; top: 0; margin-left: 1.5pt; }
+.dish-name.is-raw + .dish-price { padding-left: 9pt; }
+.footnote.raw-note { margin-top: 5pt; font-size: 8.5pt; letter-spacing: 0.01em; line-height: 1.35; text-wrap: balance; }
+
 /* ── RELEASE-VALVE LADDER ──
    settle.js adds these one at a time, in this order, ONLY while the page
    would overflow. v2 order (owner-approved Oct 2026):
@@ -194,6 +201,13 @@ body {
 .page.v-tight .dish-grid { gap: 7pt; }
 .page.v-eyebrow .hero .eyebrow { display: none; }
 .page.v-weekly .weekly-wrap { display: none; }
+/* Last step (Dec 2026): a completely full page that also needs the raw-food note. */
+.page.v-compact .hero { padding-bottom: 0; }
+.page.v-compact .menu-body { gap: 8pt; padding: 6pt 0 0; }
+.page.v-compact .section-head { margin-bottom: 4pt; padding-bottom: 2pt; }
+.page.v-compact .dish-grid { gap: 4pt; }
+.page.v-compact .dish-head { margin-bottom: 1pt; }
+.page.v-compact .dish-desc { line-height: 1.28; }
 
 /* -- "THROUGHOUT THE WEEK" SWITCHED OFF (Dec 2026) --
    render.js adds .no-weekly; src/lib/fill-page.ts sets --g (0 = normal size,

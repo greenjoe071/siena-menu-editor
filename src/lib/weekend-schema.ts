@@ -13,6 +13,7 @@ export const WEEKEND_CHAR_LIMITS = {
   weeklyHeadline:  26,
   weeklyDetail:   110,
   policyLine:     120,
+  rawWarning:     240,
 } as const;
 
 // ── Dish ──────────────────────────────────────────────────────────────────
@@ -21,6 +22,7 @@ const WeekendDishSchema = z.object({
   name:  z.string().min(1, 'Dish name is required').max(WEEKEND_CHAR_LIMITS.dishName),
   desc:  z.string().min(1, 'Description is required').max(WEEKEND_CHAR_LIMITS.dishDescMax),
   price: z.string().min(1, 'Price is required').max(WEEKEND_CHAR_LIMITS.dishPrice),
+  raw:   z.boolean().optional(),   // prints * after the name + the raw-food note
 });
 
 // ── Course section ────────────────────────────────────────────────────────
@@ -60,6 +62,7 @@ export const WeekendMenuSchema = z.object({
     rows:  z.array(WeeklyRowSchema).length(4),
   }),
   policy_line: z.string().min(1).max(WEEKEND_CHAR_LIMITS.policyLine),
+  raw_warning: z.string().max(WEEKEND_CHAR_LIMITS.rawWarning).optional(),   // blank/missing = standard wording
 });
 
 export type WeekendMenuData = z.infer<typeof WeekendMenuSchema>;
@@ -72,6 +75,7 @@ export type WeekendMenuData = z.infer<typeof WeekendMenuSchema>;
 const L = WEEKEND_CHAR_LIMITS;
 const DraftDish = z.object({
   id: z.string(), name: z.string().max(L.dishName), desc: z.string().max(L.dishDescMax), price: z.string().max(L.dishPrice),
+  raw: z.boolean().optional(),
 });
 export const WeekendDraftSchema = z.object({
   sections: z.object({
@@ -90,4 +94,5 @@ export const WeekendDraftSchema = z.object({
     })).length(4),
   }),
   policy_line: z.string().max(L.policyLine),
+  raw_warning: z.string().max(L.rawWarning).optional(),
 }) as unknown as typeof WeekendMenuSchema;

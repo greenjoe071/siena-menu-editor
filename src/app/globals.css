@@ -858,17 +858,9 @@ button {
 }
 
 /* ── Add-dish button on light section body ───────────── */
-.chef-mode .btn-add-dish {
-  border-color: #c9a05a;
-  color: #7a5a20;
-  font-weight: 600;
-}
-.chef-mode .btn-add-dish:hover:not(:disabled) {
-  background: #fffbf0;
-  color: #4a3010;
-  border-color: #b8821e;
-  border-style: solid;
-}
+.chef-mode .btn-add-dish { color: #fff; font-weight: 700; }
+.chef-mode .btn-add-dish:hover:not(:disabled) { background: #24643f; color: #fff; }
+.chef-mode .btn-add-dish:disabled { background: #cfcabd; color: #4d473b; opacity: 1; }
 
 /* ── Happy Hour editor extras ───────────────────────── */
 .section-note {
@@ -2067,3 +2059,40 @@ a.dd-chooser-card:hover {
 .weekly-switch.is-on .weekly-switch-knob { transform: translateX(20px); }
 .weekly-switch-state { font-size: 15px; font-weight: 700; color: #2b2116; min-width: 26px; text-align: left; }
 .weekly-switch-text { font-size: 13px; line-height: 1.45; color: #4a3a26; }
+
+/* ── Big closed sections, * and Up/Down buttons (Dec 2026, from Baretto's
+   editor). Generic Chef's Specials so far — see `bigSections` in
+   src/app/weekend/edit/page.tsx. ── */
+.big-sections .section-block {
+  border: 1px solid #d8cdb8; border-radius: 12px; background: #fffdf8; margin-bottom: 12px;
+}
+.big-head {
+  display: flex; align-items: center; gap: 12px; padding: 15px 18px;
+  background: #fffdf8; cursor: pointer; user-select: none;
+}
+.big-head:hover { background: #f8f1e3; }
+.big-head.is-off { cursor: default; background: #fffdf8; }
+.big-head-title:focus-visible, .dish-act:focus-visible { outline: 3px solid #b8821e; outline-offset: -3px; }
+.big-head-title {
+  flex: 1; min-width: 0; font-size: 25px; line-height: 1.15; color: #2a1a0e; overflow-wrap: anywhere;
+  background: none; border: 0; padding: 0; text-align: left; cursor: inherit;
+}
+.big-head-title:disabled { opacity: .6; }
+.big-head-count { font-size: 13px; color: #6b5a44; white-space: nowrap; }
+.big-head-sign { width: 18px; text-align: center; font-size: 26px; font-weight: 700; line-height: 1; color: #2a1a0e; }
+.big-show {
+  display: flex; align-items: center; gap: 7px; padding: 8px 0; font-size: 13px; font-weight: 600;
+  color: #2a1a0e; white-space: nowrap; cursor: pointer;
+}
+.big-show input { width: 17px; height: 17px; accent-color: #2f7d4f; cursor: pointer; }
+.big-sections textarea { field-sizing: content; min-height: 62px; }
+.big-note { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: #4d4030; }
+.dish-acts { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
+.dish-act {
+  background: #fff; color: #2a1a0e; border: 1.5px solid #c9a05a; border-radius: 6px;
+  padding: 7px 12px; font-size: 13px; font-weight: 700; line-height: 1.1; cursor: pointer;
+}
+.dish-act:hover:not(:disabled) { background: #f8e9c8; }
+.dish-act:disabled { opacity: .35; cursor: default; }
+.dish-act--raw { margin-right: auto; }
+.dish-act--raw[aria-pressed="true"] { background: #e8b64a; border-color: #e8b64a; color: #1e1409; }

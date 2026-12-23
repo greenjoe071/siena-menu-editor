@@ -33,6 +33,9 @@
 
   var BIND_WORDS = 5;
 
+  // Same wording as the Dinner menu. Prints only when a dish has raw: true.
+  var RAW_WARNING = '* Consuming raw or undercooked beef, poultry, or seafood may increase your risk of foodborne illness, especially if you have certain medical conditions.';
+
   /** Join the last BIND_WORDS words with no-break spaces (8+ word strings only). */
   function bindLastWords(text, n) {
     n = n || BIND_WORDS;
@@ -50,7 +53,16 @@
   }
 
   function fillDish(node, dish) {
-    node.querySelector('.dish-name').textContent = dish.name;
+    var nameEl = node.querySelector('.dish-name');
+    nameEl.textContent = dish.name;
+    // Raw / undercooked: the * hangs off the name so the name stays centered.
+    if (dish.raw && dish.name && !/\*\s*$/.test(dish.name)) {
+      var star = node.ownerDocument.createElement('span');
+      star.className = 'raw-star';
+      star.textContent = '*';
+      nameEl.classList.add('is-raw');
+      nameEl.appendChild(star);
+    }
     node.querySelector('.dish-price').textContent = dish.price;
     node.querySelector('.dish-desc').textContent = bindLastWords(dish.desc);
   }
@@ -105,6 +117,22 @@
     }
   }
 
+  function renderRawNote(doc, data) {
+    var wrap = doc.querySelector('.footnotes');
+    if (!wrap) return;
+    var old = wrap.querySelector('.raw-note');
+    if (old) old.remove();
+    var any = false;
+    for (var id in data.sections) {
+      if (data.sections[id].items.some(function (d) { return d.raw && d.name; })) any = true;
+    }
+    if (!any) return;
+    var note = doc.createElement('div');
+    note.className = 'footnote raw-note';
+    note.textContent = (data.raw_warning || '').trim() || RAW_WARNING;
+    wrap.appendChild(note);
+  }
+
   function render(doc, data) {
     for (var id in data.sections) {
       if (Object.prototype.hasOwnProperty.call(data.sections, id)) renderSection(doc, id, data.sections[id]);
@@ -117,7 +145,8 @@
     if (page && data.weekly.enabled === false) page.classList.add('no-weekly');
     else if (page) page.classList.remove('no-weekly');
     setText(doc, 'policy-line', data.policy_line, true);
+    renderRawNote(doc, data);
   }
 
-  return { render: render, bindLastWords: bindLastWords, BIND_WORDS: BIND_WORDS };
+  return { render: render, RAW_WARNING: RAW_WARNING, bindLastWords: bindLastWords, BIND_WORDS: BIND_WORDS };
 });

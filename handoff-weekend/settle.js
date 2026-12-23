@@ -42,9 +42,15 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VALVES = ['v-days', 'v-tight', 'v-eyebrow', 'v-weekly'];
+  var VALVES = ['v-days', 'v-tight', 'v-eyebrow', 'v-weekly', 'v-compact'];
 
-  function fits(page) { return page.scrollHeight <= page.clientHeight + 2; }
+  // The raw-food note must never be clipped by the printer, so a page that
+  // carries it also keeps 0.3in clear at the bottom.
+  function fits(page) {
+    if (page.scrollHeight > page.clientHeight + 2) return false;
+    var note = page.querySelector('.raw-note');
+    return !note || note.getBoundingClientRect().bottom <= page.getBoundingClientRect().bottom - 28;
+  }
 
   function resolvePage(target) {
     if (target && target.classList && target.classList.contains('page')) return target;
@@ -63,6 +69,7 @@
     if (fits(page)) return { applied: [], fits: true };
     var applied = [];
     for (var i = 0; i < VALVES.length; i++) {
+      if (VALVES[i] === 'v-compact' && !page.querySelector('.raw-note')) continue;
       page.classList.add(VALVES[i]);
       applied.push(VALVES[i]);
       if (fits(page)) return { applied: applied, fits: true };
