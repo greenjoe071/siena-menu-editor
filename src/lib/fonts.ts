@@ -1,6 +1,14 @@
-import { Playfair_Display, Montserrat } from 'next/font/google';
+import localFont from 'next/font/local';
 
-// Shared with the home screen's "Sera" look (Oct 2026) — the landing pages
-// one click in from home use the same two faces.
-export const playfair = Playfair_Display({ subsets: ['latin'], style: ['italic'], weight: ['600'], variable: '--font-playfair' });
-export const montserrat = Montserrat({ subsets: ['latin'], weight: ['400', '600', '700'] });
+// The two faces of the home screen's "Sera" look (Oct 2026), shared with the
+// landing pages and editors. The files live in src/fonts (Dec 2026): fetching
+// them from Google on every build made builds fail whenever Google answered
+// with font links Next can't read. Both fonts are open source (SIL OFL).
+export const playfair = localFont({
+  src: [{ path: '../fonts/playfair-display-600-italic-latin.woff2', weight: '600', style: 'italic' }],
+  variable: '--font-playfair',
+  adjustFontFallback: 'Times New Roman',
+});
+export const montserrat = localFont({
+  src: [{ path: '../fonts/montserrat-latin.woff2', weight: '400 700', style: 'normal' }],
+});

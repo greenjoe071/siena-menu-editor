@@ -1,10 +1,7 @@
 import Link from 'next/link';
-import { Playfair_Display, Montserrat } from 'next/font/google';
+import { montserrat, playfair } from '@/lib/fonts';
 import { HOME_MENUS, BADGE_TEXT } from '@/lib/home-menus';
 import s from './home.module.css';
-
-const playfair = Playfair_Display({ subsets: ['latin'], style: ['italic'], weight: ['600'] });
-const montserrat = Montserrat({ subsets: ['latin'], weight: ['400', '600', '700'] });
 
 export default function HomePage() {
   return (
