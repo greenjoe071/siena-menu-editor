@@ -41,6 +41,19 @@ body{font-family:'Montserrat',sans-serif;color:#111;background:#fff;-webkit-prin
 .weekly-day{font-weight:700;font-size:8.5pt;letter-spacing:.22em;text-transform:uppercase;color:#b8821e;margin-bottom:5pt}
 .weekly-headline{font-family:'Playfair Display',serif;font-style:italic;font-weight:700;font-size:13pt;color:#111;line-height:1.15;margin-bottom:4pt}
 .weekly-detail{font-size:9.5pt;color:#4a3a26;line-height:1.4;text-wrap:pretty}
+/* -- "THROUGHOUT THE WEEK" SWITCHED OFF (Dec 2026) --
+   render.js adds .no-weekly; src/lib/fill-page.ts sets --g (0 = normal size,
+   1 = full growth) to the largest value that still fits the sheet. */
+.no-weekly .weekly-grid{display:none}
+.no-weekly .special{padding:calc(24pt + 6pt*var(--g,0)) calc(20pt + 4pt*var(--g,0)) calc(16pt + 6pt*var(--g,0))}
+.no-weekly .dish-desc{font-size:calc(12pt + 1.5pt*var(--g,0));max-width:calc(4.8in + .6in*var(--g,0))}
+.no-weekly .special .dish-name{font-size:calc(20pt + 4pt*var(--g,0))}
+.no-weekly .hero-title{font-size:calc(38pt + 5pt*var(--g,0))}
+.no-weekly .sec-title{font-size:calc(22pt + 3pt*var(--g,0))}
+.no-weekly .courses{gap:calc(14pt + 10pt*var(--g,0));margin-top:calc(14pt + 10pt*var(--g,0))}
+.no-weekly .courses .dish-name{font-size:calc(19pt + 4pt*var(--g,0))}
+.no-weekly .course-num{font-size:calc(16pt + 3pt*var(--g,0))}
+.no-weekly .addon-title{font-size:calc(13pt + 2pt*var(--g,0))}
 </style>
 </head>
 <body>
@@ -65,11 +78,11 @@ body{font-family:'Montserrat',sans-serif;color:#111;background:#fff;-webkit-prin
 </div>
 </div>
 <div class="weekly-grid" data-section-id="weekly">
-<div class="weekly-cell" data-section-id="week-1"><div class="weekly-day" data-text-id="week-1-day">Mondays</div><div class="weekly-headline" data-text-id="week-1-headline">$26 for 26 Years</div><div class="weekly-detail" data-text-id="week-1-detail">Two-course Monday menu — soup or salad, plus a Sicilian pasta classic.</div></div>
-<div class="weekly-cell" data-section-id="week-2"><div class="weekly-day" data-text-id="week-2-day">Wednesdays</div><div class="weekly-headline" data-text-id="week-2-headline">Wine Lovers Wednesday</div><div class="weekly-detail" data-text-id="week-2-detail">25% off all bottles of wine — and we mean all of them.</div></div>
-<div class="weekly-cell" data-section-id="week-3"><div class="weekly-day" data-text-id="week-3-day">Thursdays</div><div class="weekly-headline" data-text-id="week-3-headline">Thirsty Thursday</div><div class="weekly-detail" data-text-id="week-3-detail">$10 signature cocktails, all night long.</div></div>
-<div class="weekly-cell" data-section-id="week-4"><div class="weekly-day" data-text-id="week-4-day">Thu – Sat</div><div class="weekly-headline" data-text-id="week-4-headline">Weekend Specials</div><div class="weekly-detail" data-text-id="week-4-detail">A new set of specials every week. This is where Chef gets creative.</div></div>
-</div>
+
+
+
+
+<div class="weekly-cell" data-section-id="week-1"><div class="weekly-day" data-text-id="week-1-day">Mondays</div><div class="weekly-headline" data-text-id="week-1-headline">$26 for 26 Years</div><div class="weekly-detail" data-text-id="week-1-detail">Two-course Monday menu — soup or salad, plus a Sicilian pasta classic.</div></div><div class="weekly-cell" data-section-id="week-2"><div class="weekly-day" data-text-id="week-2-day">Wednesdays</div><div class="weekly-headline" data-text-id="week-2-headline">Wine Lovers Wednesday</div><div class="weekly-detail" data-text-id="week-2-detail">25% off all bottles of wine — and we mean all of them.</div></div><div class="weekly-cell" data-section-id="week-3"><div class="weekly-day" data-text-id="week-3-day">Thursdays</div><div class="weekly-headline" data-text-id="week-3-headline">Thirsty Thursday</div><div class="weekly-detail" data-text-id="week-3-detail">$10 signature cocktails, all night long.</div></div><div class="weekly-cell" data-section-id="week-4"><div class="weekly-day" data-text-id="week-4-day">Thu – Sat</div><div class="weekly-headline" data-text-id="week-4-headline">Weekend Specials</div><div class="weekly-detail" data-text-id="week-4-detail">A new set of specials every week. This is where Chef gets creative.</div></div></div>
 </div>
 
 

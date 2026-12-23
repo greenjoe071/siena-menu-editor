@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
+import WeeklySwitch from '@/components/WeeklySwitch';
 import ProblemPopup, { useReveal, type Problem, type PopupRequest } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks, untitledCheck, tooLongCheck } from '@/lib/menu-checks';
 import { publishErrorMessage } from '@/lib/publish-error';
@@ -64,6 +65,7 @@ interface MondayMenuData {
   };
   pasta_addons: PastaAddons;
   weekly: {
+    enabled?: boolean;   // false = section off (missing = on)
     rows: WeeklyRow[];
   };
   policy_line: string;
@@ -145,7 +147,7 @@ function mondayChecks(m: MondayMenuData): Problem[] {
     }
     out.push(...listChecks(a.items.filter((i) => i.enabled).map((i) => ({ id: i.id, name: i.name, prices: [i.price], target: 'pasta-addons' })), 'pasta add-ons', 'addons'));
   }
-  m.weekly.rows.forEach((r, i) => {
+  if (m.weekly.enabled !== false) m.weekly.rows.forEach((r, i) => {
     const t = `weekly-${r.id}`, lab = `weekly special ${i + 1}`;
     out.push(...tooLongCheck(r.day_label, L.weeklyDayLabel, `The day on ${lab}`, `${r.id}-day`, t));
     out.push(...tooLongCheck(r.headline, L.weeklyHeadline, `The headline of ${lab}`, `${r.id}-head`, t));
@@ -525,17 +527,21 @@ function WeeklyRowItem({
 // ── Weekly block ──────────────────────────────────────────────────────────
 
 function WeeklyBlock({
-  weekly, onRowChange,
+  weekly, onToggle, onRowChange,
 }: {
   weekly: MondayMenuData['weekly'];
+  onToggle: (on: boolean) => void;
   onRowChange: (index: number, updated: WeeklyRow) => void;
 }) {
   const [open, setOpen] = useState(true);
+  const on = weekly.enabled !== false;
 
   const revealRef = useReveal(() => setOpen(true));
 
   return (
-    <div className="section-block" ref={revealRef} data-reveal>
+    <>
+    <WeeklySwitch on={on} onChange={onToggle} />
+    <div className="section-block" ref={revealRef} data-reveal style={on ? undefined : { display: 'none' }}>
       <div className="section-block-header" onClick={() => setOpen(o => !o)}>
         <span className={`section-toggle ${open ? 'open' : ''}`}>▶</span>
         <span className="section-title-label">Throughout the Week</span>
@@ -557,6 +563,7 @@ function WeeklyBlock({
         </div>
       </div>
     </div>
+    </>
   );
 }
 
@@ -849,6 +856,7 @@ export default function MondayEditorPage() {
               <div className="page-group-label">Throughout the week card</div>
               <WeeklyBlock
                 weekly={menu.weekly}
+                onToggle={on => setMenu(m => m && { ...m, weekly: { ...m.weekly, enabled: on } })}
                 onRowChange={handleWeeklyRowChange}
               />
             </div>

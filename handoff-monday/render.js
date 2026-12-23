@@ -191,6 +191,11 @@
 
     // Weekly specials card
     renderWeekly(doc, data.weekly);
+    // "Throughout the Week" on/off (missing = on). Hidden by CSS, never
+    // removed, so it can come straight back.
+    const page = doc.querySelector('.page');
+    if (page && data.weekly.enabled === false) page.classList.add('no-weekly');
+    else if (page) page.classList.remove('no-weekly');
 
     // Footer
     setText(doc, 'policy-line', data.policy_line, true);

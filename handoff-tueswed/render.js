@@ -26,7 +26,8 @@
  *       { "id": "course-1", "title": "…", "desc": "…" }, …
  *     ],
  *     "addon": { "title", "desc", "price" },   // title empty → block removed
- *     "weekly": [                    // exactly 4, fixed order
+ *     "weekly_enabled": true,        // false hides the weekly cells (missing = on)
+ *     "weekly": [                    // exactly 4, printed in this order
  *       { "id": "week-1", "day": "…", "headline": "…", "detail": "…" }, …
  *     ]
  *   }
@@ -95,7 +96,19 @@
     if (isFilled(data.price)) setText(doc, 'price', data.price);
     if (Array.isArray(data.courses)) data.courses.forEach((c) => renderCourse(doc, c));
     renderAddon(doc, data.addon);
-    if (Array.isArray(data.weekly)) data.weekly.forEach((w) => renderWeekCell(doc, w));
+    if (Array.isArray(data.weekly)) {
+      data.weekly.forEach((w) => {
+        // The cells print in the order of the JSON array (drag to reorder, Dec 2026).
+        const cell = w && doc.querySelector('.weekly-cell[data-section-id="' + w.id + '"]');
+        if (cell) cell.parentNode.appendChild(cell);
+        renderWeekCell(doc, w);
+      });
+    }
+    // "Throughout the Week" on/off (missing = on). Hidden by CSS, never
+    // removed, so it can come straight back.
+    const page = doc.querySelector('.page');
+    if (page && data.weekly_enabled === false) page.classList.add('no-weekly');
+    else if (page) page.classList.remove('no-weekly');
   }
 
   return { render };

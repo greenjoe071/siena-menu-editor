@@ -5,10 +5,12 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaveSafety } from '@/lib/use-save-safety';
 import EarlierVersions from '@/components/EarlierVersions';
+import WeeklySwitch from '@/components/WeeklySwitch';
 import ProblemPopup, { type Problem, type PopupRequest } from '@/components/ProblemPopup';
 import { listChecks, duplicateChecks } from '@/lib/menu-checks';
 import { publishErrorMessage } from '@/lib/publish-error';
 import { TUESWED_CHAR_LIMITS as L, TUESWED_DEFAULT_WEEKLY } from '@/lib/tueswed-schema';
+import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -45,6 +47,7 @@ interface TuewedMenuData {
   courses: [TuewedCourse, TuewedCourse, TuewedCourse];
   addon?: TuewedAddon;
   weekly?: [TuewedWeekly, TuewedWeekly, TuewedWeekly, TuewedWeekly];   // v3 only
+  weekly_enabled?: boolean;          // false = weekly cells off (missing = on)
   policy_line?: string;              // v2 only prints it; kept in the data either way
 }
 
@@ -184,7 +187,7 @@ function tueswedChecks(m: TuewedMenuData): Problem[] {
     if (!has(a.title) && (has(a.price) || has(a.desc))) out.push({ key: 'addon-noname', target: 'addon',
       title: 'The add-on has no name.', body: 'Without a name, the add-on won\u2019t print at all.' });
   }
-  if (m.weekly) out.push(...listChecks(m.weekly.map((w) => ({ id: w.id, name: w.headline, desc: w.detail, prices: [], target: 'weekly' })), 'the weekly specials', 'weekly'));
+  if (m.weekly && m.weekly_enabled !== false) out.push(...listChecks(m.weekly.map((w) => ({ id: w.id, name: w.headline, desc: w.detail, prices: [], target: 'weekly' })), 'the weekly specials', 'weekly'));
   out.push(...duplicateChecks(names));
   return out;
 }
@@ -236,6 +239,63 @@ function CourseCard({ course, index, onChange }: {
         </div>
       </div>
     </div>
+  );
+}
+
+// ── Weekly row (same look and tools as Monday / Weekend) ──────────────────
+
+function WeeklyRowItem({ row, index, onChange }: {
+  row: TuewedWeekly;
+  index: number;
+  onChange: (index: number, field: 'day' | 'headline' | 'detail', value: string) => void;
+}) {
+  return (
+    <Draggable draggableId={row.id} index={index}>
+      {(provided, snapshot) => (
+        <div
+          ref={provided.innerRef}
+          {...provided.draggableProps}
+          className="dish-row"
+          style={{
+            ...provided.draggableProps.style,
+            opacity: snapshot.isDragging ? 0.85 : 1,
+            boxShadow: snapshot.isDragging ? '0 4px 12px rgba(0,0,0,0.15)' : undefined,
+          }}
+        >
+          <div className="dish-row-header">
+            <span className="drag-handle" {...provided.dragHandleProps} title="Drag to reorder">⠿</span>
+            <span className="dish-name-preview">
+              {row.day || '(no day)'} — {row.headline || '(no headline)'}
+            </span>
+          </div>
+          <div className="dish-fields">
+            <div className="dish-field-row">
+              <div className="field-group" style={{ flex: '0 0 140px' }}>
+                <div className="field-label-row">
+                  <label>Day label</label>
+                  <CharCount value={row.day} max={L.weeklyDay} />
+                </div>
+                <input value={row.day} onChange={e => onChange(index, 'day', e.target.value)} placeholder="Mondays" />
+              </div>
+              <div className="field-group">
+                <div className="field-label-row">
+                  <label>Headline</label>
+                  <CharCount value={row.headline} max={L.weeklyHeadline} />
+                </div>
+                <input value={row.headline} onChange={e => onChange(index, 'headline', e.target.value)} placeholder="$26 for 26 Years" />
+              </div>
+            </div>
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <div className="field-label-row">
+                <label>Detail</label>
+                <CharCount value={row.detail} max={L.weeklyDetail} />
+              </div>
+              <textarea rows={2} value={row.detail} onChange={e => onChange(index, 'detail', e.target.value)} />
+            </div>
+          </div>
+        </div>
+      )}
+    </Draggable>
   );
 }
 
@@ -379,6 +439,17 @@ export default function TuewedEditorPage() {
     });
   }
 
+  function handleWeeklyDragEnd({ source, destination }: DropResult) {
+    if (!destination) return;
+    setMenu(m => {
+      if (!m || !m.weekly) return m;
+      const rows = Array.from(m.weekly);
+      const [moved] = rows.splice(source.index, 1);
+      rows.splice(destination.index, 0, moved);
+      return { ...m, weekly: rows as TuewedMenuData['weekly'] };
+    });
+  }
+
   // ── Publish ─────────────────────────────────────────────────────────────
   const [publishing, setPublishing] = useState(false);
 
@@ -435,6 +506,7 @@ export default function TuewedEditorPage() {
 
   const showAddon = menu.addon !== undefined;
   const isV3 = !!menu.special;
+  const weeklyOn = menu.weekly_enabled !== false;
 
   const saveStatusClass =
     saveStatus === 'saved'  ? 'save-status saved'  :
@@ -612,32 +684,25 @@ export default function TuewedEditorPage() {
             </div>
           </div>
 
-          {/* Weekly specials (v3) */}
+          {/* Throughout the Week (v3) — on/off, reorder, letter counters (Dec 2026) */}
           {menu.weekly && (
             <div className="page-group" data-problem="weekly">
-              <div className="page-group-label">Weekly specials (bottom of the page)</div>
-              <div className="dish-list">
-                {menu.weekly.map((w, i) => (
-                  <div key={w.id} className="dish-row">
-                    <div className="dish-fields">
-                      <div className="dish-field-row" style={{ gap: '8px', marginBottom: '8px' }}>
-                        <div className="field-group" style={{ width: '120px', flexShrink: 0, marginBottom: 0 }}>
-                          <label>Day</label>
-                          <input value={w.day} onChange={e => setWeekly(i, 'day', e.target.value)} placeholder="Mondays" />
-                        </div>
-                        <div className="field-group" style={{ flex: 1, marginBottom: 0 }}>
-                          <label>Headline</label>
-                          <input value={w.headline} onChange={e => setWeekly(i, 'headline', e.target.value)} placeholder="$26 for 26 Years" />
-                        </div>
+              <div className="page-group-label">Throughout the week (bottom of the page)</div>
+              <WeeklySwitch on={weeklyOn} onChange={on => setMenu(m => m && { ...m, weekly_enabled: on })} />
+              {weeklyOn && (
+                <DragDropContext onDragEnd={handleWeeklyDragEnd}>
+                  <Droppable droppableId="weekly-rows">
+                    {(provided) => (
+                      <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
+                        {menu.weekly!.map((w, i) => (
+                          <WeeklyRowItem key={w.id} row={w} index={i} onChange={setWeekly} />
+                        ))}
+                        {provided.placeholder}
                       </div>
-                      <div className="field-group" style={{ marginBottom: 0 }}>
-                        <label>Details</label>
-                        <textarea rows={2} value={w.detail} onChange={e => setWeekly(i, 'detail', e.target.value)} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    )}
+                  </Droppable>
+                </DragDropContext>
+              )}
             </div>
           )}
 

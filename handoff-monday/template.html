@@ -328,6 +328,24 @@ body {
   color: #555;
 }
 .footnote strong { color: #111; font-weight: 700; }
+
+/* -- "THROUGHOUT THE WEEK" SWITCHED OFF (Dec 2026) --
+   render.js adds .no-weekly; src/lib/fill-page.ts sets --g (0 = normal size,
+   1 = full growth) to the largest value that still fits the sheet. */
+.page.no-weekly { flex-shrink: 0; }
+.no-weekly .weekly-wrap { display: none; }
+.no-weekly .footnotes { border-top: 0.75pt solid #b8821e; padding-top: 14pt; margin-top: 14pt; }
+.no-weekly .course-block { padding-top: calc(20pt + 6pt * var(--g, 0)); }
+.no-weekly .course-name, .no-weekly .course-numeral { font-size: calc(22pt + 3pt * var(--g, 0)); }
+.no-weekly .course-head { margin-bottom: calc(14pt + 4pt * var(--g, 0)); }
+.no-weekly .dish { margin-bottom: calc(12pt + 7pt * var(--g, 0)); }
+.no-weekly .dish:last-child { margin-bottom: 0; }
+.no-weekly .dish-name { font-size: calc(14pt + 3.5pt * var(--g, 0)); }
+.no-weekly .dish-desc { display: block; font-size: calc(10pt + 1.75pt * var(--g, 0)); text-wrap: balance; }
+.no-weekly .dish-price { font-size: calc(11pt + 2pt * var(--g, 0)); }
+.no-weekly .addons-label { font-size: calc(10.5pt + 2pt * var(--g, 0)); }
+.no-weekly .addons-items { font-size: calc(9pt + 1.5pt * var(--g, 0)); }
+.no-weekly .addons-tail { font-size: calc(9pt + 1.5pt * var(--g, 0)); }
 </style>
 </head>
 <body>

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/monday-menu-store';
 import { renderMondayMenu } from '@/lib/render-monday-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
   const printScript = `<script>
 var _tpl = ${safeTemplate};
 ${renderSrc}
+${FILL_PAGE_JS}
 (function() {
   var raw = localStorage.getItem('siena-monday-print-data');
   if (raw) {
@@ -43,12 +45,13 @@ ${renderSrc}
     localStorage.removeItem('siena-monday-print-data');
   }
   document.fonts.ready.then(function() {
+    SienaFillPage.fill();
     setTimeout(function() { window.print(); }, 500);
   });
 })();
 </script>`;
 
-  html = html.replace('</body>', printScript + '\n</body>');
+  html = html.replace('</body>', () => printScript + '\n</body>');
 
   // Pre-print warnings (missing titles / prices) — see print-warnings.ts
   html = withPrintGuard(html, request.url, printWarnings('monday', data));

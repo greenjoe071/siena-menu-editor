@@ -71,6 +71,7 @@ export const MondayMenuSchema = z.object({
     tail:    z.string().max(MONDAY_CHAR_LIMITS.addonsTail).optional().default(''),
   }),
   weekly: z.object({
+    enabled: z.boolean().optional(),   // false = section off (missing = on)
     rows: z.array(WeeklyRowSchema),
   }),
   policy_line: z.string().min(1).max(MONDAY_CHAR_LIMITS.policyLine),

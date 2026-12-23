@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/weekend-menu-store';
 import { renderWeekendMenu } from '@/lib/render-weekend-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
 var _tpl = ${safeTemplate};
 ${renderSrc}
 ${settleSrc}
+${FILL_PAGE_JS}
 (function() {
   var raw = localStorage.getItem('siena-weekend-print-data');
   if (raw) {
@@ -48,6 +50,7 @@ ${settleSrc}
     // Settle the page BEFORE printing so the auto-fit ladder removes
     // any chrome that won't fit, then open the print dialog.
     (window.SienaWeekendSettle || SienaWeekendSettle).settle();
+    SienaFillPage.fill();
     setTimeout(function() { window.print(); }, 500);
   });
 })();

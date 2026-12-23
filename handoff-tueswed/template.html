@@ -43,6 +43,19 @@ body{font-family:'Montserrat',sans-serif;color:#111;background:#fff;-webkit-prin
 .weekly-day{font-weight:700;font-size:8.5pt;letter-spacing:.22em;text-transform:uppercase;color:#b8821e;margin-bottom:5pt}
 .weekly-headline{font-family:'Playfair Display',serif;font-style:italic;font-weight:700;font-size:13pt;color:#111;line-height:1.15;margin-bottom:4pt}
 .weekly-detail{font-size:9.5pt;color:#4a3a26;line-height:1.4;text-wrap:pretty}
+/* -- "THROUGHOUT THE WEEK" SWITCHED OFF (Dec 2026) --
+   render.js adds .no-weekly; src/lib/fill-page.ts sets --g (0 = normal size,
+   1 = full growth) to the largest value that still fits the sheet. */
+.no-weekly .weekly-grid{display:none}
+.no-weekly .special{padding:calc(24pt + 6pt*var(--g,0)) calc(20pt + 4pt*var(--g,0)) calc(16pt + 6pt*var(--g,0))}
+.no-weekly .dish-desc{font-size:calc(12pt + 1.5pt*var(--g,0));max-width:calc(4.8in + .6in*var(--g,0))}
+.no-weekly .special .dish-name{font-size:calc(20pt + 4pt*var(--g,0))}
+.no-weekly .hero-title{font-size:calc(38pt + 5pt*var(--g,0))}
+.no-weekly .sec-title{font-size:calc(22pt + 3pt*var(--g,0))}
+.no-weekly .courses{gap:calc(14pt + 10pt*var(--g,0));margin-top:calc(14pt + 10pt*var(--g,0))}
+.no-weekly .courses .dish-name{font-size:calc(19pt + 4pt*var(--g,0))}
+.no-weekly .course-num{font-size:calc(16pt + 3pt*var(--g,0))}
+.no-weekly .addon-title{font-size:calc(13pt + 2pt*var(--g,0))}
 </style>
 </head>
 <body>

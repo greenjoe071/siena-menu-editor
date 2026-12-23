@@ -1,6 +1,7 @@
 import { readMenuBySrc } from '@/lib/tueswed-menu-store';
 import { loadTuewedPackage, renderTuewedMenu } from '@/lib/render-tueswed-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 import type { TuewedMenuData } from '@/lib/tueswed-schema';
 
 export const dynamic = 'force-dynamic';
@@ -62,11 +63,13 @@ export async function GET(request: Request) {
 var _tpl = ${safeTemplate};
 ${renderSrc}
 ${validateSrc}
+${FILL_PAGE_JS}
 var _tuewedValidateTimer = null;
 
 function _tuewedRunValidate() {
   var Validate = window.SienaTuewedValidate || SienaTuewedValidate;
   Validate.waitForLayout(document).then(function() {
+    SienaFillPage.fill();
     var report = Validate.validate(document);
     window.parent.postMessage({ type: 'SIENA_TUESWED_VALIDATE_RESULT', report: report }, '*');
   });
@@ -79,6 +82,7 @@ function _tuewedApplyUpdate(payload) {
   var btn = document.querySelector('.preview-print-btn');
   document.body.innerHTML = fresh.body.innerHTML;
   if (btn) document.body.appendChild(btn);
+  SienaFillPage.fill();
   window.scrollTo(0, y);
 }
 

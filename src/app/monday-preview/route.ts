@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/monday-menu-store';
 import { renderMondayMenu } from '@/lib/render-monday-server';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,14 +21,16 @@ export async function GET(request: Request) {
   // JSON directly into the iframe without a full reload.
   const liveScript = `<script>
 ${renderSrc}
+${FILL_PAGE_JS}
+document.fonts.ready.then(function() { SienaFillPage.fill(); });
 window.addEventListener('message', function(e) {
   if (e.data && e.data.type === 'SIENA_MONDAY_UPDATE') {
-    try { (window.SienaMondayRender || SienaMondayRender).render(document, e.data.payload); } catch(_) {}
+    try { (window.SienaMondayRender || SienaMondayRender).render(document, e.data.payload); SienaFillPage.fill(); } catch(_) {}
   }
 });
 </script>`;
 
-  html = html.replace('</body>', liveScript + '\n</body>');
+  html = html.replace('</body>', () => liveScript + '\n</body>');
 
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

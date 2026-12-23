@@ -1,6 +1,7 @@
 import { readMenuBySrc } from '@/lib/tueswed-menu-store';
 import { loadTuewedPackage, renderTuewedMenu } from '@/lib/render-tueswed-server';
 import { printWarnings, withPrintGuard } from '@/lib/print-warnings';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
   const printScript = `<script>
 var _tpl = ${safeTemplate};
 ${renderSrc}
+${FILL_PAGE_JS}
 (function() {
   var raw = localStorage.getItem('siena-tueswed-print-data');
   if (raw) {
@@ -42,6 +44,7 @@ ${renderSrc}
     localStorage.removeItem('siena-tueswed-print-data');
   }
   document.fonts.ready.then(function() {
+    SienaFillPage.fill();
     setTimeout(function() { window.print(); }, 500);
   });
 })();

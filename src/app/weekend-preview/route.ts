@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readMenuBySrc } from '@/lib/weekend-menu-store';
 import { renderWeekendMenu } from '@/lib/render-weekend-server';
+import { FILL_PAGE_JS } from '@/lib/fill-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,8 +38,10 @@ export async function GET(request: Request) {
 var _tpl = ${safeTemplate};
 ${renderSrc}
 ${settleSrc}
+${FILL_PAGE_JS}
 var _R = window.SienaWeekendRender;
 var _S = window.SienaWeekendSettle;
+document.fonts.ready.then(function() { _S.settle(); SienaFillPage.fill(); });
 window.addEventListener('message', function(e) {
   if (e.data && e.data.type === 'SIENA_WEEKEND_UPDATE') {
     try {
@@ -48,7 +51,7 @@ window.addEventListener('message', function(e) {
       // Settle after the browser has laid out the new content.
       // Fonts are already loaded after the first render so no need to wait
       // for fonts.ready again — a short delay is enough.
-      setTimeout(function() { _S.settle(); }, 30);
+      setTimeout(function() { _S.settle(); SienaFillPage.fill(); }, 30);
     } catch(err) { console.warn('Weekend render error', err); }
   }
 });

@@ -63,6 +63,7 @@ export const TuewedMenuSchema = z.object({
   courses:     z.tuple([TuewedCourseSchema, TuewedCourseSchema, TuewedCourseSchema]),
   addon:       TuewedAddonSchema.optional(),
   weekly:      z.tuple([TuewedWeeklySchema, TuewedWeeklySchema, TuewedWeeklySchema, TuewedWeeklySchema]).optional(),
+  weekly_enabled: z.boolean().optional(),   // false = weekly cells off (missing = on)
   policy_line: z.string().max(L.policyLine).optional(),
 });
 

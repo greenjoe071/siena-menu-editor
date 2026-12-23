@@ -56,6 +56,7 @@ export const WeekendMenuSchema = z.object({
   dessert: WeekendDessertSchema.nullable().optional(),
   // v2: `weekly.title` removed ("Throughout the Week at Siena" no longer shown).
   weekly: z.object({
+    enabled: z.boolean().optional(),   // false = section off (missing = on)
     rows:  z.array(WeeklyRowSchema).length(4),
   }),
   policy_line: z.string().min(1).max(WEEKEND_CHAR_LIMITS.policyLine),
@@ -82,6 +83,7 @@ export const WeekendDraftSchema = z.object({
     desc: z.string().max(L.dishDescMax), price: z.string().max(L.dishPrice),
   }).nullable().optional(),
   weekly: z.object({
+    enabled: z.boolean().optional(),   // false = section off (missing = on)
     rows: z.array(z.object({
       id: z.string(), day_label: z.string().max(L.weeklyDayLabel),
       headline: z.string().max(L.weeklyHeadline), detail: z.string().max(L.weeklyDetail),

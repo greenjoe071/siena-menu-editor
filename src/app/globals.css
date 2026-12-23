@@ -2043,3 +2043,27 @@ a.dd-chooser-card:hover {
 .btn-spell:disabled { opacity: .6; cursor: progress; }
 /* Crowded bottom bars wrap instead of pushing Print off the edge (Oct 2026). */
 .editor-footer { flex-wrap: wrap; row-gap: 8px; }
+
+/* ── Throughout the Week on/off switch (Dec 2026) ────── */
+.weekly-switch {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 14px; margin-bottom: 12px;
+  border: 1px solid #d8cdb8; border-radius: 10px; background: #fff;
+}
+.weekly-switch.is-off { background: #fbf3e2; border-color: #b8821e; }
+.weekly-switch-btn {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  background: none; border: none; padding: 4px; cursor: pointer; font: inherit; border-radius: 8px;
+}
+.weekly-switch-btn:focus-visible { outline: 2px solid #b8821e; outline-offset: 2px; }
+.weekly-switch-track {
+  position: relative; width: 46px; height: 26px; border-radius: 13px; background: #8d8577; transition: background 0.15s;
+}
+.weekly-switch.is-on .weekly-switch-track { background: #047857; }
+.weekly-switch-knob {
+  position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; transition: transform 0.15s;
+}
+.weekly-switch.is-on .weekly-switch-knob { transform: translateX(20px); }
+.weekly-switch-state { font-size: 15px; font-weight: 700; color: #2b2116; min-width: 26px; text-align: left; }
+.weekly-switch-text { font-size: 13px; line-height: 1.45; color: #4a3a26; }
