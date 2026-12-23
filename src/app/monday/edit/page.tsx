@@ -108,8 +108,23 @@ function useDebounce<T>(value: T, ms: number): T {
   return debounced;
 }
 
-// "Is this on purpose?" items (Oct 2026). Monday has no page-fit check, so a
-// field past its letter limit is the red "won't fit" item. Nothing blocks.
+// Page fit, measured by the preview (monday-preview/route.ts). Never blocks.
+interface FitReport { fits: boolean; worst: string | null }
+function mondayFitProblems(fit: FitReport | null, m: MondayMenuData | null): Problem[] {
+  if (!m || !fit || fit.fits) return [];
+  const course = fit.worst === 'course-1' || fit.worst === 'course-2' ? fit.worst : null;
+  const name = course
+    ? m.sections[course].title.trim() || (course === 'course-1' ? 'Course 1' : 'Course 2')
+    : fit.worst === 'weekly' ? 'Throughout the Week' : '';
+  return [{
+    key: 'fit-page', serious: true, target: course ? `section-${course}` : fit.worst ?? undefined,
+    title: 'The menu is too long for the page.',
+    body: `The bottom will be cut off when it prints. Make something shorter${name ? ` \u2014 ${name} is the biggest part` : ''}.`,
+  }];
+}
+
+// "Is this on purpose?" items (Oct 2026). A field past its letter limit is
+// red too. Nothing blocks.
 const has = (v: string | undefined) => !!v && v.trim() !== '';
 function mondayChecks(m: MondayMenuData): Problem[] {
   const out: Problem[] = [];
@@ -524,7 +539,7 @@ function WeeklyBlock({ weekly, onToggle, onRowChange, onMove }: {
   onMove: (listId: string, index: number, by: number) => void;
 }) {
   return (
-    <BigSection title="Throughout the Week" show={weekly.enabled !== false} onShow={onToggle}>
+    <BigSection title="Throughout the Week" problem="weekly" show={weekly.enabled !== false} onShow={onToggle}>
       <Droppable droppableId="weekly-rows" type="weekly-row">
         {(provided) => (
           <div ref={provided.innerRef} {...provided.droppableProps} className="dish-list">
@@ -567,14 +582,15 @@ export default function MondayEditorPage() {
   // "Yes, on purpose" answers, per action ('print:key' / 'publish:key'),
   // forgotten once that problem goes away.
   const [okd, setOkd] = useState<Set<string>>(new Set());
+  const [fit, setFit] = useState<FitReport | null>(null);
   useEffect(() => {
     if (!menu) return;
-    const keys = new Set(mondayChecks(menu).map((p) => p.key));
+    const keys = new Set([...mondayFitProblems(fit, menu), ...mondayChecks(menu)].map((p) => p.key));
     setOkd((prev) => {
       const next = new Set([...prev].filter((k) => keys.has(k.slice(k.indexOf(':') + 1))));
       return next.size === prev.size ? prev : next;
     });
-  }, [menu]);
+  }, [menu, fit]);
   const [previewUrl, setPreviewUrl] = useState(`/monday-preview?src=${isFix ? 'current' : 'draft'}`);
   const iframeRef   = useRef<HTMLIFrameElement>(null);
   const prevJsonRef = useRef<string>('');
@@ -589,6 +605,16 @@ export default function MondayEditorPage() {
       })
       .catch(() => setSaveStatus('error'));
   }, [apiPath]);
+
+  // Page-fit reports from the live preview
+  useEffect(() => {
+    function onMessage(e: MessageEvent) {
+      if (e.source !== iframeRef.current?.contentWindow || e.data?.type !== 'SIENA_MONDAY_FIT') return;
+      setFit(e.data.report as FitReport);
+    }
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
 
   // Debounced save + live preview update
   const debouncedMenu = useDebounce(menu, 800);
@@ -722,7 +748,7 @@ export default function MondayEditorPage() {
   // Print / Make Active → "Is this on purpose?" (never blocks).
   function askOrGo(kind: 'print' | 'publish') {
     if (!menu) return;
-    const pending = mondayChecks(menu).filter((p) => !okd.has(kind + ':' + p.key));
+    const pending = [...mondayFitProblems(fit, menu), ...mondayChecks(menu)].filter((p) => !okd.has(kind + ':' + p.key));
     if (pending.length) { setPopupReq({ kind, n: Date.now(), items: pending }); return; }
     if (kind === 'print') doPrint(); else doPublish();
   }
@@ -752,7 +778,7 @@ export default function MondayEditorPage() {
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="app">
       {recoveryBanner}
-      <ProblemPopup problems={[]} request={popupReq} onConfirm={confirmed} />
+      <ProblemPopup problems={mondayFitProblems(fit, menu)} request={popupReq} onConfirm={confirmed} />
 
         {/* ── Editor pane ──────────────────────────────────────────── */}
         <div className="editor-pane">

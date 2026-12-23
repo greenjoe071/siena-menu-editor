@@ -31,7 +31,28 @@ export async function GET(request: Request) {
 var _tpl = ${safeTemplate};
 ${renderSrc}
 ${FILL_PAGE_JS}
-document.fonts.ready.then(function() { SienaFillPage.fill(); });
+// Page-fit report for the editor's "too long for the page" pop-up. Counts as
+// too long once the footer is within 0.3in of the paper's edge (printers can't
+// print there). "worst" = the tallest part someone can shorten.
+function _mondayFit() {
+  document.fonts.ready.then(function() {
+    SienaFillPage.fill();
+    var page = document.querySelector('.page'), foot = document.querySelector('.footnotes');
+    if (!page || !foot) return;
+    var room = page.getBoundingClientRect().bottom - foot.getBoundingClientRect().bottom;
+    var worst = null, worstH = 0;
+    document.querySelectorAll('.course[data-section-id], .weekly-grid').forEach(function(el) {
+      if (!el.children.length) return;
+      var top = Infinity, bottom = -Infinity;
+      [].forEach.call(el.children, function(k) {
+        var r = k.getBoundingClientRect(); top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom);
+      });
+      if (bottom - top > worstH) { worstH = bottom - top; worst = el.getAttribute('data-section-id') || 'weekly'; }
+    });
+    window.parent.postMessage({ type: 'SIENA_MONDAY_FIT', report: { fits: room >= 0.3 * 96, room: Math.round(room), worst: worst } }, '*');
+  });
+}
+_mondayFit();
 window.addEventListener('message', function(e) {
   if (e.data && e.data.type === 'SIENA_MONDAY_UPDATE') {
     try {
@@ -39,7 +60,7 @@ window.addEventListener('message', function(e) {
       (window.SienaMondayRender || SienaMondayRender).render(fresh, e.data.payload);
       var y = window.scrollY;
       document.body.innerHTML = fresh.body.innerHTML;
-      SienaFillPage.fill();
+      _mondayFit();
       window.scrollTo(0, y);
     } catch(_) {}
   }
