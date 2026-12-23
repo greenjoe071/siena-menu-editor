@@ -251,7 +251,7 @@ export default function MenuLanding({
                 {firstUse
                   ? (draftExists
                       ? 'Your first menu is in progress. Keep editing where you left off, or start over from the sample.'
-                      : 'Your first menu starts from a sample you can change — swap in your dishes, price, and courses, then publish it when you’re happy.')
+                      : 'Your first menu starts from a sample you can change — swap in your dishes and prices, then publish it when you’re happy.')
                   : draftExists
                   ? 'You have an unpublished draft. Keep editing where you left off, or start over from the active menu.'
                   : 'Create a working draft based on the active menu. The active menu stays untouched while you edit — publish only when you’re happy with it.'}

@@ -17,13 +17,13 @@ async function loadRenderer() {
   return renderer;
 }
 
-export async function renderWeekendMenu(data: WeekendMenuData): Promise<string> {
+export async function renderWeekendMenu(data: WeekendMenuData, adaptTemplate: (t: string) => string = (t) => t): Promise<string> {
   const [template, renderer] = await Promise.all([
     readFile(join(HANDOFF, 'template.html'), 'utf8'),
     loadRenderer(),
   ]);
 
-  const dom = new JSDOM(template);
+  const dom = new JSDOM(adaptTemplate(template));
   // Data passes straight to the renderer — no toRendererData() transform needed.
   // Prices are stored with the $ glyph ("$17") and rendered verbatim by render.js.
   renderer.render!(dom.window.document, data);

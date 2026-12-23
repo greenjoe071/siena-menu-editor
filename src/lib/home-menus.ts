@@ -27,6 +27,8 @@ export const HOME_MENUS: HomeMenu[] = [
     description: 'Edit bites, cocktails, wine, beer, and the bar promo' },
   { id: 'coursemenu',    label: 'Generic Menu',            href: '/coursemenu',    image: '/images/home/generic.webp',
     description: 'Flexible 2, 3, or 4-course menu for one-off specials and events', badge: 'new' },
+  { id: 'chefspecials',  label: 'Generic Chef’s Specials', href: '/chefspecials',  image: '/images/home/chefspecials-sketch.webp', fit: 'contain',
+    description: 'Antipasti, Secondi, and dessert, each with its own price — for any day or event', badge: 'new' },
   { id: 'privatedining', label: 'Private Dining',          href: '/privatedining', image: '/images/home/privatedining.webp',
     description: 'San Gimignano, Firenze, and Siena menus, plus saved alternates for events', badge: 'inprogress' },
   { id: 'arw',           label: 'Austin Restaurant Weeks', href: '/arw',           image: '/images/home/arw-logo.png', fit: 'contain',

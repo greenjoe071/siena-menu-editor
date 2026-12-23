@@ -59,6 +59,13 @@ interface WeekendMenuData {
 
 type SectionId = 'starters' | 'entrees';
 
+// This editor runs two menus with the same design and separate saved data:
+// Weekend Specials (/weekend) and Generic Chef's Specials (/chefspecials).
+const MENUS = {
+  weekend:      { heading: 'Weekend Specials',              dishesLabel: 'This week\u2019s dishes' },
+  chefspecials: { heading: 'Generic Chef\u2019s Specials', dishesLabel: 'Dishes' },
+} as const;
+
 // ── Char limits (must match BUILD-SPEC.md and weekend-schema.ts) ──────────
 // Horizontal one-line fields: hard caps (turn red + block save when exceeded).
 // Descriptions: soft guard only — the auto-fit ladder (settle.js) absorbs
@@ -547,7 +554,9 @@ export default function WeekendEditorPage() {
   // directly instead of a draft, and hides the publish/discard/New-Week footer.
   const pathname = usePathname();
   const isFix = pathname?.endsWith('/fix') ?? false;
-  const apiPath = isFix ? '/api/weekend/fix' : '/api/weekend/draft';
+  const id: keyof typeof MENUS = pathname?.startsWith('/chefspecials') ? 'chefspecials' : 'weekend';
+  const M = MENUS[id];
+  const apiPath = `/api/${id}/${isFix ? 'fix' : 'draft'}`;
 
   const [menu, setMenu]             = useState<WeekendMenuData | null>(null);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -555,7 +564,7 @@ export default function WeekendEditorPage() {
   // Safety net: browser copy, retries, save-on-leave (see use-save-safety.tsx).
   const [loadedJson, setLoadedJson] = useState<string | null>(null);
   const { confirmSaved, banner: recoveryBanner } = useSaveSafety({
-    storageKey: 'weekend:' + (isFix ? 'fix' : 'draft'), url: apiPath, payload: menu, loadedJson,
+    storageKey: id + ':' + (isFix ? 'fix' : 'draft'), url: apiPath, payload: menu, loadedJson,
     setSaveStatus, setSaveMsg, onRestore: setMenu,
   });
   const menuRef = useRef(menu);
@@ -571,7 +580,7 @@ export default function WeekendEditorPage() {
       return next.size === prev.size ? prev : next;
     });
   }, [menu]);
-  const [previewUrl, setPreviewUrl] = useState(`/weekend-preview?src=${isFix ? 'current' : 'draft'}`);
+  const [previewUrl, setPreviewUrl] = useState(`/${id}-preview?src=${isFix ? 'current' : 'draft'}`);
   const iframeRef    = useRef<HTMLIFrameElement>(null);
   const prevJsonRef  = useRef<string>('');
 
@@ -713,10 +722,10 @@ export default function WeekendEditorPage() {
     setPublishing(true);
     setSaveMsg('Publishing…');
     try {
-      await fetch('/api/weekend/draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(menu) });
-      const res = await fetch('/api/weekend/publish', { method: 'POST' });
+      await fetch(`/api/${id}/draft`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(menu) });
+      const res = await fetch(`/api/${id}/publish`, { method: 'POST' });
       if (!res.ok) { setPublishing(false); setSaveStatus('error'); setSaveMsg(await publishErrorMessage(res)); return; }
-      window.location.href = '/weekend';
+      window.location.href = `/${id}`;
     } catch { setPublishing(false); setSaveStatus('error'); setSaveMsg('Network error while publishing'); }
   }
 
@@ -732,8 +741,8 @@ export default function WeekendEditorPage() {
     if (kind === 'print') doPrint(); else doPublish();
   }
   function doPrint() {
-    if (menu) localStorage.setItem('siena-weekend-print-data', JSON.stringify(menu));
-    window.open(`/weekend-print?src=${isFix ? 'current' : 'draft'}&warned=1&fitwarned=1`, '_blank');
+    if (menu) localStorage.setItem(`siena-${id}-print-data`, JSON.stringify(menu));
+    window.open(`/${id}-print?src=${isFix ? 'current' : 'draft'}&warned=1&fitwarned=1`, '_blank');
   }
 
   if (!menu) {
@@ -758,8 +767,8 @@ export default function WeekendEditorPage() {
         {/* ── Editor pane ──────────────────────────────────────────── */}
         <div className="editor-pane">
           <div className="editor-header">
-            <Link href="/weekend" className="btn-back">← Back</Link>
-            <h1>Weekend Specials</h1>
+            <Link href={`/${id}`} className="btn-back">← Back</Link>
+            <h1>{M.heading}</h1>
             <Link href="/" className="btn-home">🏠 Home</Link>
           </div>
 
@@ -778,7 +787,7 @@ export default function WeekendEditorPage() {
             </div>
 
             <div className="page-group">
-              <div className="page-group-label">This week's dishes</div>
+              <div className="page-group-label">{M.dishesLabel}</div>
               <SectionBlock
                 sectionId="starters" section={menu.sections.starters}
                 label="Starters" defaultOpen={true} variant="starters"
@@ -839,7 +848,7 @@ export default function WeekendEditorPage() {
                'Auto-saves as you type'}
             </span>
             <EarlierVersions
-              apiPath={apiPath} previewBase="/weekend-preview" isFix={isFix}
+              apiPath={apiPath} previewBase={`/${id}-preview`} isFix={isFix}
               getEditorMenu={() => menuRef.current}
               beforeReload={() => confirmSaved(JSON.stringify(menuRef.current))}
             />
@@ -859,7 +868,7 @@ export default function WeekendEditorPage() {
             <button
               className="btn-ghost"
               style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)', fontSize: '12px', padding: '4px 10px' }}
-              onClick={() => setPreviewUrl(`/weekend-preview?src=${isFix ? 'current' : 'draft'}&` + Date.now())}
+              onClick={() => setPreviewUrl(`/${id}-preview?src=${isFix ? 'current' : 'draft'}&` + Date.now())}
             >
               ↺ Reload from server
             </button>
@@ -868,7 +877,7 @@ export default function WeekendEditorPage() {
             ref={iframeRef}
             src={previewUrl}
             className="preview-iframe"
-            title="Weekend menu preview"
+            title={`${M.heading} preview`}
           />
         </div>
 

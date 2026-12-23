@@ -15,6 +15,8 @@ const nextConfig = {
       '/monday-print':    ['./handoff-monday/**'],
       '/weekend-preview':  ['./handoff-weekend/**'],
       '/weekend-print':    ['./handoff-weekend/**'],
+      '/chefspecials-preview':  ['./handoff-weekend/**'],
+      '/chefspecials-print':    ['./handoff-weekend/**'],
       '/tueswed-preview':    ['./handoff-tueswed/**', './handoff-tueswed-v2/**'],
       '/tueswed-print':      ['./handoff-tueswed/**', './handoff-tueswed-v2/**'],
       '/happyhour-preview':  ['./handoff-happyhour/**'],
